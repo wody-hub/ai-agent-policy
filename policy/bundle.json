@@ -7,17 +7,17 @@
     "ai_policy/install.py": "8d52707c41d09814a15927df6303519cf592dbada66fddcabdfcfc956e00e7f4",
     "policy/adapters/claude.md": "27600dd29e5a6667a6de48d2f7dcb792b5ab0d9a9a94aace71ce53c5c8bc1f9c",
     "policy/adapters/codex.md": "27600dd29e5a6667a6de48d2f7dcb792b5ab0d9a9a94aace71ce53c5c8bc1f9c",
-    "policy/orca-common.md": "bf7ad85efdefa5181d670c42cce3cb048259d42df85a7967e42a1f5f969598ed"
+    "policy/orca-common.md": "0ab26435067f738a272b4667140dae4256f78906aafff1666bbbc476a5275212"
   },
   "installer_schema": 1,
   "installer_version": "0.2.0",
   "schema": 1,
-  "source_commit": "ceb0ab9cef9fe5e7fb91044d82b466f9babcdda3",
+  "source_commit": "4f5aef1e2a51e759bd6f86e25cf4a6079a4e11ab",
   "source_hashes": {
-    "README.md": "c7af6b5cc83c1ac2d3b74ad690a2e25d1b05e466052c3c1483884d8d283f6cb6",
-    "claude-code-global-model-routing-prompt.md": "dbb3ccebc01a782c95309a2dd9c582ab01582353d047b5a0f284a73dd5036e4e",
-    "codex-global-model-routing-prompt.md": "4a39a5e6510cdedb0b522426974057bc4ef92b3a5cffb623a57bfbfb1794e4cd",
-    "orca-project-setup.md": "a593a3c94ddd4dbec51757608b78e439cec6984e76db85be1f189c751b094964",
+    "README.md": "c2d3d79dcecc3c12f4e69cbf5cc80973e5d82a9bec487393c434dcc9a92b959e",
+    "claude-code-global-model-routing-prompt.md": "61b31511eb43b54032ea335cee10d08f07270449bcbc5d4195c65f92dc32c337",
+    "codex-global-model-routing-prompt.md": "2799b8e8637384cf00376a5c1a57478cb34ee47011ee236ac11817701a248188",
+    "orca-project-setup.md": "bf65336a9ad089a4763c595233d6120b9327388add7802f5715c3b23661f9207",
     "project-task-policy-setup.md": "8d2de8622d802ffd3b90aba0c6965a196a743b4b86ac6a63c66c54ba119684b1"
   },
   "version": "0.2.2"
