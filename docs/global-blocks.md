@@ -6,7 +6,7 @@ Claude Code `~/.claude/CLAUDE.md`와 Codex `~/.codex/AGENTS.md`의 전역 지침
 
 | 블록 | 마커 | 버전 | 성격 | 기본 설치 |
 | --- | --- | --- | --- | --- |
-| core | `ai-agent-policy:core-claude` / `ai-agent-policy:core-codex` | 1.5.3 | 호스트 중립 모델 라우팅(호스트별 `core.claude.md`, `core.codex.md`) | 예 |
+| core | `ai-agent-policy:core-claude` / `ai-agent-policy:core-codex` | 1.5.4 | 호스트 중립 모델 라우팅(호스트별 `core.claude.md`, `core.codex.md`) | 예 |
 | orca | `ai-agent-policy:orca-policy` | 1.4.0 (동결) | Orca 방식, 병행기·보관 (두 호스트 공통 `orca.md`) | 아니오 (`--with-orca`) |
 | paseo | `ai-agent-policy:paseo-policy` | 0.2.1 | Paseo 방식, 짧은 게이트·역할·Human Gate (두 호스트 공통 `paseo.md`) | 예 |
 
@@ -16,14 +16,18 @@ Claude Code `~/.claude/CLAUDE.md`와 Codex `~/.codex/AGENTS.md`의 전역 지침
 
 기존(legacy) 블록 `ai-agent-policy:claude` / `ai-agent-policy:codex`(1.4.0)는 코어 지침과 Paseo 안내 문단이 섞여 있었다. 이를 선택한 블록 묶음으로 대체한다.
 
+### 독립 판단 (코어 1.5.4)
+
+Claude와 Codex 모두 총괄·작업자·검토자 역할에서 독립적으로 판단한다. 다른 에이전트의 보고를 바탕으로 핵심 주장과 실행 범위를 원본 근거에 대조한다. 판단이 다르면 근거와 대안을 제시한다. [Paseo에서 역할별로 확인할 사항](../policy/paseo-common.md#독립-판단)을 참고한다. 기존 세션에 지침이 즉시 바뀐다고 가정하지 않는다.
+
 ### 크기
 
 렌더링된 블록의 바이트 크기(마커 줄 포함)와 legacy 블록 대비 증감이다. 블록 사이 빈 줄 1바이트를 포함한다.
 
 | 호스트 | core | paseo | orca | legacy | 기본(core+paseo) | 기본 증감 | `--with-orca` | `--with-orca` 증감 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| claude | 7796 | 1357 | 3115 | 7217 | 9154 | +1937 | 12270 | +5053 |
-| codex | 7916 | 1357 | 3115 | 7337 | 9274 | +1937 | 12390 | +5053 |
+| claude | 7814 | 1357 | 3115 | 7217 | 9172 | +1955 | 12288 | +5071 |
+| codex | 7934 | 1357 | 3115 | 7337 | 9292 | +1955 | 12408 | +5071 |
 
 `tests/test_global_blocks.py`가 기본 묶음의 증감이 2000바이트를 넘지 않는지 검사한다.
 

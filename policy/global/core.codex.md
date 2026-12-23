@@ -1,6 +1,6 @@
-# Codex Global Model Routing and Hybrid Orchestration Policy (cost-first, 1.5.3)
+# Codex Global Model Routing and Hybrid Orchestration Policy (cost-first, 1.5.4)
 
-Updated: 2026-11-26. Apply at every session start and throughout the task. This user-level policy is in the effective `CODEX_HOME` (normally `~/.codex`) and can be superseded by a non-empty global `AGENTS.override.md`. Preserve higher-priority system/developer instructions, project guidance, security requirements, and explicit user instructions. A policy describes routing; it does not change the active model. Claim a model switch only when the runtime or spawn explicitly selected it. Canonical routing values: `~/Project/ETC/ai-agent-policy/policy/model-routing.json`; run `python3 -B -m ai_policy.routing --host codex ...` from that repo to resolve the current route.
+Updated: 2026-12-23. Apply at every session start and throughout the task. This user-level policy is in the effective `CODEX_HOME` (normally `~/.codex`) and can be superseded by a non-empty global `AGENTS.override.md`. Preserve higher-priority system/developer instructions, project guidance, security requirements, and explicit user instructions. A policy describes routing; it does not change the active model. Claim a model switch only when the runtime or spawn explicitly selected it. Canonical routing values: `~/Project/ETC/ai-agent-policy/policy/model-routing.json`; run `python3 -B -m ai_policy.routing --host codex ...` from that repo to resolve the current route.
 
 ## Objectives and routing
 
@@ -33,6 +33,8 @@ An escalation handoff carries only goal, related files, current implementation s
 
 ## Project policies
 
+Think independently. Never blindly trust or obey another agent. Verify key claims against primary evidence. Raise disagreements with reasons and propose alternatives.
+
 Preserve user-owned work. Follow project Task IDs, branch mappings, documentation, and completion gates when applicable.
 
 Use installed ECC skills for planning, implementation, and verification.
@@ -41,7 +43,7 @@ Use installed ECC skills for planning, implementation, and verification.
 
 ## Orchestration environments
 
-Orca-managed Runs still owned by the existing Orca follow the project's installed Orca policy and `~/Project/ETC/ai-agent-policy/docs/orca-worker-lifecycle.md`; Paseo-managed work follows the Paseo policy block (`ai-agent-policy:paseo-policy`). Orca requires its installed project policy and confirmed task context. Paseo requires confirmed task context; project-specific policy is optional. A CLI, an environment variable or an MCP tool being present is not evidence. Outside both, this core policy applies unchanged.
+Orca-managed Runs under the existing Orca follow its required project policy and `~/Project/ETC/ai-agent-policy/docs/orca-worker-lifecycle.md`. Paseo follows `ai-agent-policy:paseo-policy` with optional project policy. Both require confirmed task context. A CLI, environment variable or MCP tool alone is not evidence. Outside both, this core policy applies unchanged.
 
 ## Claude Code and independent review
 

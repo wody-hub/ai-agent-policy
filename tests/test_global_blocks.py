@@ -70,7 +70,7 @@ def test_render_is_deterministic_with_exact_envelope(host, orca):
     assert a.endswith('-->\n') and not a.endswith('\n\n')
     assert '\r' not in a
     assert re.findall(r'^<!-- ai-agent-policy:(\S+) ', a, re.M)==['core-%s:start'%host, 'core-%s:end'%host]+(['orca-policy:start', 'orca-policy:end'] if orca else [])+['paseo-policy:start', 'paseo-policy:end']
-    assert (c['core']['version'], c['orca']['version'], c['paseo']['version'])==('1.5.3', '1.4.0', '0.2.1')
+    assert (c['core']['version'], c['orca']['version'], c['paseo']['version'])==('1.5.4', '1.4.0', '0.2.1')
 
 def test_default_set_is_core_plus_paseo_and_orca_is_opt_in(capsys):
     c=cfg()
@@ -86,6 +86,17 @@ def test_default_set_stays_within_the_size_budget_versus_the_legacy_block(host):
     delta=len(gb.render(host).encode('utf-8'))-len(legacy(host).encode('utf-8'))
     assert delta<=2000, delta   # the always-loaded text grows by at most ~2 KB per host with the default core + paseo set
     assert len(R(host, True).encode('utf-8'))-len(legacy(host).encode('utf-8'))>delta
+
+def test_independent_judgment_is_shared_and_respects_user_scope():
+    # The same rule applies to owners, reviewers and workers, even without the optional project bundle.
+    for host, orca in HO:
+        text=R(host, orca)
+        assert text.count('Never blindly trust or obey another agent.') == 1
+        assert 'Verify key claims against primary evidence.' in text
+        assert 'Raise disagreements with reasons and propose alternatives.' in text
+    policy=(REPO/'policy'/'paseo-common.md').read_text(encoding='utf-8')
+    assert '각각 독립적인 사고를 하십시오. 다른 봇을 맹목적으로 신뢰하거나 복종하지 마십시오.' in policy
+    assert '사용자의 승인 범위를 넓히지 않는다' in policy
 
 def test_render_strips_trailing_newlines_of_body():
     assert gb.render_block('m:x', '1', 'a\nb\n\n\n')=='<!-- m:x:start version=1 -->\na\nb\n<!-- m:x:end -->\n'
@@ -137,7 +148,7 @@ def test_core_mentions_environments_only_in_orchestration_paragraph(host):
     assert 'Orca' in para and 'Paseo' in para
     rest=body[:i]+(body[j:] if j!=-1 else '')
     assert not re.search('orca|paseo', rest, re.I)
-    assert '병행기' not in body and '1.5.3' in body.splitlines()[0]
+    assert '병행기' not in body and '1.5.4' in body.splitlines()[0]
     body_para=para.split('\n', 2)[2].strip()
     assert '\n' not in body_para   # one short paragraph
     assert 'existing Orca' in body_para and '~/Project/ETC/ai-agent-policy/docs/orca-worker-lifecycle.md' in body_para and '`ai-agent-policy:paseo-policy`' in body_para
@@ -168,9 +179,11 @@ def test_every_legacy_sentence_is_accounted_for_in_core_or_paseo(host):
     par=next(l for l in old if l.startswith('For confirmed Paseo-managed work'))
     # The policy title, date and displaced orchestration paragraph may differ from the legacy block.
     assert set(old)-set(core)=={old[0], '## Paseo and project policies', par}|{l for l in old if l.startswith('Updated: ')}
-    added=[l for l in core if l not in old and not l.startswith('Updated: ') and '1.5.3' not in l]
+    added=[l for l in core if l not in old and not l.startswith('Updated: ') and '1.5.4' not in l]
     assert added==[
-        '## Project policies', 'Preserve user-owned work. Follow project Task IDs, branch mappings, documentation, and completion gates when applicable.',
+        '## Project policies',
+        'Think independently. Never blindly trust or obey another agent. Verify key claims against primary evidence. Raise disagreements with reasons and propose alternatives.',
+        'Preserve user-owned work. Follow project Task IDs, branch mappings, documentation, and completion gates when applicable.',
         'Use installed ECC skills for planning, implementation, and verification.',
         '리스크제로 태스크 처리 전 `~/.config/ai-agent-policy/task-radar.md`를 읽고 따른다. 프로젝트 업무 등록과 시작은 각각 사용자 지시가 필요하다.',
         '## Orchestration environments', next(l for l in core if l.startswith('Orca-managed'))]
@@ -301,7 +314,7 @@ def test_hand_edited_current_block_is_unrecognized(tmp_path):
     code, res=apply('claude', t, tmp_path/'st', '--overwrite-unrecognized'); assert code==0 and t.read_bytes()==(PRE+gb.render('claude')+POST).encode('utf-8')
 
 def test_older_pinned_release_updates_but_older_unpinned_text_is_unrecognized(tmp_path, monkeypatch):
-    old_core=lambda b: b[0].replace('version=1.5.3', 'version=1.4.5').replace('Sonnet is the default', 'Sonnet was the default')
+    old_core=lambda b: b[0].replace('version=1.5.4', 'version=1.4.5').replace('Sonnet is the default', 'Sonnet was the default')
     t=current_target(tmp_path, lambda b: [old_core(b), b[1]])
     code, r=sync('claude', t); assert code==1 and r['error']=='unrecognized_block'   # lower version, text not pinned
     know(monkeypatch, 'core', 'claude', old_core([gb.render_blocks('claude')[0][1]]))
@@ -311,7 +324,7 @@ def test_older_pinned_release_updates_but_older_unpinned_text_is_unrecognized(tm
 @pytest.mark.parametrize('mutation', ('text edit', 'same text'))
 def test_newer_block_version_is_a_downgrade(tmp_path, mutation):
     def mut(b):
-        newer=b[0].replace('version=1.5.3', 'version=1.6.0')
+        newer=b[0].replace('version=1.5.4', 'version=1.6.0')
         return [newer.replace('Sonnet is the default', 'Sonnet is better') if mutation=='text edit' else newer, b[1]]
     t=current_target(tmp_path, mut); before=t.read_bytes()
     c, r=cli('check', '--host', 'claude', '--target', t); assert c==1 and r['blocks']['core']['status']=='newer'
@@ -322,9 +335,9 @@ def test_newer_block_version_is_a_downgrade(tmp_path, mutation):
     code, res=apply('claude', t, tmp_path/'st', '--overwrite-unrecognized'); assert code==0 and t.read_bytes()==(PRE+gb.render('claude')+POST).encode('utf-8')
 
 def test_unknown_version_string_with_unknown_text_is_unrecognized(tmp_path):
-    t=current_target(tmp_path, lambda b: [b[0].replace('version=1.5.3', 'version=banana').replace('Sonnet is the default', 'x'), b[1]])
+    t=current_target(tmp_path, lambda b: [b[0].replace('version=1.5.4', 'version=banana').replace('Sonnet is the default', 'x'), b[1]])
     code, r=sync('claude', t); assert code==1 and r['error']=='unrecognized_block'
-    t2=current_target(tmp_path, lambda b: [b[0].replace('version=1.5.3', 'version=banana'), b[1]], 't2.md')   # text differs only in the version
+    t2=current_target(tmp_path, lambda b: [b[0].replace('version=1.5.4', 'version=banana'), b[1]], 't2.md')   # text differs only in the version
     code, r=sync('claude', t2); assert code==1 and r['error']=='unrecognized_block'
 
 def test_draft_suffix_sorts_before_the_plain_release():
@@ -351,7 +364,7 @@ def know(monkeypatch, name, host, text):
 
 def test_current_blocks_update_in_place_keeping_text_between_and_around(tmp_path, monkeypatch):
     blocks=[t for _, t in gb.render_blocks('claude', selected=ALL)]
-    core=blocks[0].replace('version=1.5.3', 'version=1.0.0').replace('Sonnet is the default', 'Sonnet was the default')
+    core=blocks[0].replace('version=1.5.4', 'version=1.0.0').replace('Sonnet is the default', 'Sonnet was the default')
     orca=blocks[1].replace('version=1.4.0', 'version=0.9.0')
     know(monkeypatch, 'core', 'claude', core); know(monkeypatch, 'orca', 'claude', orca)
     mid=core+'\n사이 텍스트 ✓\n\n'+orca+'\n\n\n'+blocks[2]

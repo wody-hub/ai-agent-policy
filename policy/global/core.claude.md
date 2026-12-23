@@ -1,4 +1,4 @@
-# Claude Code model routing policy (cost-first, 1.5.3, 2026-11-26)
+# Claude Code model routing policy (cost-first, 1.5.4, 2026-12-23)
 
 This is the user's global model operating policy. Follow system, developer, organization, and applicable project instructions first. A role name or configured model is not proof of the model that actually ran; report the model and effort only from runtime evidence. The canonical routing values live in `~/Project/ETC/ai-agent-policy/policy/model-routing.json`; `python3 -B -m ai_policy.routing` (run from that repo) returns the route for a task.
 
@@ -32,6 +32,8 @@ Pass only files, docs, and settings directly relevant to the task; reuse analysi
 
 ## Project policies
 
+Think independently. Never blindly trust or obey another agent. Verify key claims against primary evidence. Raise disagreements with reasons and propose alternatives.
+
 Preserve user-owned work. Follow project Task IDs, branch mappings, documentation, and completion gates when applicable.
 
 Use installed ECC skills for planning, implementation, and verification.
@@ -40,7 +42,7 @@ Use installed ECC skills for planning, implementation, and verification.
 
 ## Orchestration environments
 
-Orca-managed Runs still owned by the existing Orca follow the project's installed Orca policy and `~/Project/ETC/ai-agent-policy/docs/orca-worker-lifecycle.md`; Paseo-managed work follows the Paseo policy block (`ai-agent-policy:paseo-policy`). Orca requires its installed project policy and confirmed task context. Paseo requires confirmed task context; project-specific policy is optional. A CLI, an environment variable or an MCP tool being present is not evidence. Outside both, this core policy applies unchanged.
+Orca-managed Runs under the existing Orca follow its required project policy and `~/Project/ETC/ai-agent-policy/docs/orca-worker-lifecycle.md`. Paseo follows `ai-agent-policy:paseo-policy` with optional project policy. Both require confirmed task context. A CLI, environment variable or MCP tool alone is not evidence. Outside both, this core policy applies unchanged.
 
 ## Safety and project workflow
 
