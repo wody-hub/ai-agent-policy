@@ -16,10 +16,10 @@ def pick(x): return (x['alias'], x['effort'])
 
 class PaseoRoutingTests(unittest.TestCase):
     def test_config_version_and_changelog(self):
-        self.assertEqual(C['version'], '1.7.2')
-        self.assertEqual(C['changelog'][0]['version'], '1.7.2')
-        self.assertEqual(C['changelog'][1]['version'], '1.7.1')
-        self.assertEqual(C['changelog'][2]['version'], '1.7.0')
+        self.assertEqual(C['version'], '1.8.0')
+        self.assertEqual(C['changelog'][0]['version'], '1.8.0')
+        self.assertEqual(C['changelog'][1]['version'], '1.7.2')
+        self.assertEqual(C['changelog'][2]['version'], '1.7.1')
         self.assertEqual(C['verified_on'], '2026-11-25')
         self.assertIn('claude-fable-5-2', C['verification_scope']['verified'])
         self.assertIn('claude-haiku-5-5', C['verification_scope']['not_verified'])
@@ -105,7 +105,7 @@ class PaseoRoutingTests(unittest.TestCase):
         self.assertIn('review_write_block_requires_claude_plan', y['reasons'])
         b=io.StringIO()
         with contextlib.redirect_stdout(b):
-            code=routing.main(['--host','paseo','--task-type','security_review','--available','luna','--model-catalog','/nonexistent'])
+            code=routing.main(['--host','paseo','--task-type','security_review','--available','luna','--model-catalog','/nonexistent','--claude-catalog','/nonexistent','--paseo-models','/nonexistent','--pins','/nonexistent','--no-record'])
         self.assertEqual(code, 40); self.assertIsNone(json.loads(b.getvalue())['paseo_create_agent'])
 
     def test_write_block_review_with_claude_keeps_plan(self):
@@ -134,7 +134,7 @@ class PaseoRoutingTests(unittest.TestCase):
     def test_cli_exit_codes_and_resolve_family(self):
         def run(*a):
             b=io.StringIO()
-            with contextlib.redirect_stdout(b): code=routing.main(list(a))
+            with contextlib.redirect_stdout(b): code=routing.main(list(a)+['--claude-catalog','/nonexistent','--paseo-models','/nonexistent','--pins','/nonexistent','--no-record'])
             return code, json.loads(b.getvalue())
         code, x=run('--host','paseo','--task-type','docs','--model-catalog','/nonexistent')
         self.assertEqual((code, x['paseo_create_agent']['provider']), (0, 'codex/gpt-6-luna'))

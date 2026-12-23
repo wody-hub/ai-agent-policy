@@ -25,7 +25,7 @@ def fresh(models): return {'fetched_at':datetime.now(timezone.utc).isoformat(),'
 
 def run(cfg, catalog=None, models=None, raw_models=None):
     with tempfile.TemporaryDirectory() as d:
-        p=Path(d)/'config.json'; p.write_text(json.dumps(cfg)); args=['check','--config',str(p),'--model-catalog',str(Path(d)/'none.json')]
+        p=Path(d)/'config.json'; p.write_text(json.dumps(cfg)); args=['check','--config',str(p),'--claude-catalog',str(Path(d)/'no-claude.json'),'--model-catalog',str(Path(d)/'none.json')]
         if models is not None or raw_models is not None:
             m=Path(d)/'models.json'; m.write_text(raw_models if raw_models is not None else json.dumps(models)); args+=['--paseo-models',str(m)]
         if catalog is not None:

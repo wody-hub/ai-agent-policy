@@ -12,7 +12,8 @@ import secrets
 import stat
 
 from .bundle import PolicyError, digest, encode
-from .routing import _profile_target, load_codex_model_catalog, load_config, paseo_profile_spec, resolve_codex_family
+from .catalogs import CLAUDE_ID, claude_version as _claude_version, load_claude_catalog
+from .routing import _claude_id, _profile_target, load_codex_model_catalog, load_config, paseo_profile_spec, resolve_codex_family
 
 DEFAULT_PASEO_CONFIG=Path.home()/'.paseo'/'config.json'
 
@@ -45,13 +46,6 @@ def _read(path):
     if not isinstance(profiles, list) or any(not isinstance(x, dict) or not isinstance(x.get('id'), str) for x in profiles): raise PolicyError('paseo_config_invalid')
     return profiles
 
-CLAUDE_ID=re.compile(r'claude-([a-z]+)((?:-\d{1,3})+)')
-
-def _claude_version(model_id):
-    # claude-<family>-<n>[-<n>...]; dated ids (8-digit part), "[1m]" variants, bare aliases and anything else do not parse.
-    m=CLAUDE_ID.fullmatch(model_id) if isinstance(model_id, str) else None
-    return (m.group(1), tuple(int(x) for x in m.group(2).split('-')[1:])) if m else None
-
 def _read_models(path):
     try:
         p=Path(path)
@@ -67,7 +61,7 @@ def _managed(config):
     """Managed profiles: id -> (derived spec, model alias). Only paseo_profiles defines this set; features (plan_mode) are never managed."""
     return {pid: (paseo_profile_spec(config, pid), _profile_target(config, config['paseo_profiles'][pid])[0]) for pid in config.get('paseo_profiles', {})}
 
-def check_profiles(config, profiles, *, model_catalog=None, paseo_models=None):
+def check_profiles(config, profiles, *, model_catalog=None, paseo_models=None, claude_catalog=None):
     managed=_managed(config)
     seen, dup={}, set()
     for x in profiles:
@@ -96,6 +90,10 @@ def check_profiles(config, profiles, *, model_catalog=None, paseo_models=None):
             seen_alias=model.get('alias_observed')
             if isinstance(seen_alias, dict) and seen_alias.get('id')!=want['model']:
                 row['info'].append('newer_alias_observed:%s on %s; not adopted, upgrade only by explicit sync'%(seen_alias.get('id'), seen_alias.get('observed_on')))
+            if claude_catalog is not None and model.get('claude_family') and not model.get('version_pin'):
+                r_id=_claude_id(model, claude_catalog, want['thinkingOptionId'], None)[0]
+                row['claude_resolution']={'pinned':want['model'],'resolved':r_id or want['model'],'resolution':'claude_catalog' if r_id else 'pinned_fallback'}
+                if r_id and r_id!=want['model']: row['info'].append('router_resolves_newer:'+r_id)
             if paseo_models is not None:
                 pin=_claude_version(want['model'])
                 found={(v, i) for i in set(paseo_models) for f, v in [_claude_version(i) or (None, None)] if pin and f==pin[0] and v>pin[1]}
@@ -418,6 +416,7 @@ def main(argv=None):
     q.add_argument('--config', type=Path, default=DEFAULT_PASEO_CONFIG, help='Paseo config.json (default ~/.paseo/config.json)')
     q.add_argument('--policy', help='model-routing.json; defaults to the repository policy')
     q.add_argument('--model-catalog', help='Codex model cache JSON; defaults to CODEX_HOME/models_cache.json')
+    q.add_argument('--claude-catalog', help='Claude model catalog JSON; defaults to the newest Claude Code model cache')
     q.add_argument('--paseo-models', type=Path, help='Offline JSON of Paseo list_models (provider claude): {"models":[{"id":...}]} or a bare list; reports newer same-family ids')
     s=sub.add_parser('sync', help='Write policy values into managed Paseo profiles. Dry run unless --plan-sha256 is given')
     s.add_argument('--config', type=Path, default=DEFAULT_PASEO_CONFIG, help='Paseo config.json (default ~/.paseo/config.json)')
@@ -435,7 +434,7 @@ def main(argv=None):
             value, code=(run_restore if a.restore else run_sync)(a)
             print(json.dumps(value, sort_keys=True)); return code
         value=check_profiles(load_config(a.policy), _read(a.config), model_catalog=load_codex_model_catalog(a.model_catalog),
-                             paseo_models=_read_models(a.paseo_models) if a.paseo_models else None)
+                             paseo_models=_read_models(a.paseo_models) if a.paseo_models else None, claude_catalog=load_claude_catalog(a.claude_catalog))
     except PolicyError as e:
         print(json.dumps({'schema':1,'error':str(e)}, sort_keys=True)); return 2
     except OSError:

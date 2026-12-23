@@ -1,12 +1,13 @@
 """Config-driven model routing: pick model/effort by task level, failures and availability."""
 import argparse
-from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
 import re
 
 from .bundle import PolicyError
+from .catalogs import (CATALOG_MAX_AGE, claude_version, is_fresh, load_claude_catalog, load_paseo_snapshot, load_pins, model_family,
+                       record_resolutions, snapshot_ids)
 
 DEFAULT_CONFIG=Path(__file__).resolve().parent.parent/'policy'/'model-routing.json'
 REQUIRED=('models','codex_model_families','hosts','roles','levels','task_types','escalation','fallbacks','limits')
@@ -45,6 +46,9 @@ def load_config(path=None):
         if not isinstance(m, dict) or not all(k in m for k in ('tool','id','tier','efforts','enabled')): _bad()
         family=m.get('codex_family')
         if family is not None and (m['tool']!='codex' or not isinstance(family, str) or not re.fullmatch(r'[a-z0-9]+', family) or c['codex_model_families'].get(family)!=m['id']): _bad()
+        cfamily=m.get('claude_family')
+        if cfamily is not None and (m['tool']!='claude' or (claude_version(m['id']) or (None,))[0]!=cfamily): _bad()
+        if not isinstance(m.get('version_pin', False), bool): _bad()
     if any(not isinstance(k, str) or not re.fullmatch(r'[a-z0-9]+', k) or not isinstance(v, str) or not v for k,v in c['codex_model_families'].items()): _bad()
     hosts=c['hosts']
     for group in ('levels','roles'):
@@ -178,12 +182,7 @@ def _catalog_id(model, catalog):
     family=model.get('codex_family')
     if not family: return None
     if isinstance(catalog, dict):
-        try:
-            fetched=datetime.fromisoformat(catalog['fetched_at'].replace('Z','+00:00'))
-            if fetched.tzinfo is None: fetched=fetched.replace(tzinfo=timezone.utc)
-            age=datetime.now(timezone.utc)-fetched.astimezone(timezone.utc)
-            if age>timedelta(days=30) or age<timedelta(minutes=-5): return None
-        except (KeyError, TypeError, ValueError): return None
+        if not is_fresh(catalog.get('fetched_at'), CATALOG_MAX_AGE): return None
         catalog=catalog.get('models')
     if not isinstance(catalog, list): return None
     pattern=re.compile(r'^gpt-(\d+(?:\.\d+)*?)-'+re.escape(family)+r'$')
@@ -207,19 +206,57 @@ def load_codex_model_catalog(path=None):
     models=data.get('models') if isinstance(data, dict) else None
     return {'fetched_at':data.get('fetched_at'),'models':models} if isinstance(models, list) else None
 
-def _resolved_model(model, catalog):
-    selected=_catalog_id(model, catalog)
-    if selected: return selected, 'codex_catalog'
-    return model['id'], 'pinned_fallback' if model.get('codex_family') else 'pinned'
+def _claude_id(model, catalog, effort, offered):
+    """Newest id of the model's own Claude family that the catalog lists with the route effort and, when known, that Paseo offers.
+    Never below the written id. (id or None, note)."""
+    family=model['claude_family']
+    if not is_fresh((catalog or {}).get('fetched_at'), CATALOG_MAX_AGE): return None, None
+    floor=claude_version(model['id'])[1]
+    found={}
+    for item in catalog.get('models') or ():
+        v=claude_version(item.get('id')) if isinstance(item, dict) else None
+        efforts=item.get('efforts') if v else None
+        if v and v[0]==family and v[1]>=floor and (effort is None or efforts is None or effort in efforts): found[v[1]]=item['id']
+    if not found: return None, None
+    newest=found[max(found)]
+    if offered is None or newest in offered: return newest, None
+    supported=[v for v, i in found.items() if i in offered]
+    return (found[max(supported)] if supported else None), 'paseo_support_pending:'+newest
 
-def resolve_codex_family(config, family, *, model_catalog=None, effort=None):
+def _resolved_model(model, catalog, *, effort=None, claude_catalog=None, offered=None, pin=None, pins_error=None):
+    """(model id, resolution, note). Order: user pin, policy version_pin, same-family catalog, written id.
+    claude_catalog None means Claude resolution was not requested (the written id stays 'pinned'); {} means requested but unavailable."""
+    if pin is not None: return pin, 'user_pin', None
+    auto=model.get('codex_family') or (model.get('claude_family') and claude_catalog is not None)
+    if not auto or model.get('version_pin'): return model['id'], 'pinned', None
+    if pins_error: return model['id'], 'pinned_fallback', pins_error
+    if model.get('codex_family'):
+        selected=_catalog_id(model, catalog)
+        if selected: return selected, 'codex_catalog', None
+        return model['id'], 'pinned_fallback', None
+    selected, note=_claude_id(model, claude_catalog, effort, offered)
+    if selected: return selected, 'claude_catalog', note
+    return model['id'], 'pinned_fallback', note
+
+def _user_pin(config, alias, pins):
+    """(pinned id or None, error). A pin stays inside the alias's own family: it chooses a version, never another model role."""
+    pin=((pins or {}).get('models') or {}).get(alias)
+    if pin is None: return None, None
+    m=config['models'].get(alias, {})
+    family=m.get('claude_family') or m.get('codex_family') or model_family(m.get('tool'), m.get('id'))
+    if family is None or model_family(m.get('tool'), pin)!=family: return None, 'pins_invalid'
+    return pin, None
+
+def resolve_codex_family(config, family, *, model_catalog=None, effort=None, pins=None, pins_error=None):
     """Resolve a project-selected Codex family to its current exact model id."""
     pinned=config['codex_model_families'].get(family)
     if pinned is None: raise PolicyError('unknown_model_family')
     if effort is not None and effort not in ('low','medium','high','xhigh','max','ultra'): raise PolicyError('unknown_effort')
-    model_id, resolution=_resolved_model({'id':pinned,'codex_family':family}, model_catalog)
+    pin, error=_user_pin({'models':{family:{'tool':'codex','id':pinned,'codex_family':family}}}, family, pins)
+    model=dict({'id':pinned,'codex_family':family}, version_pin=bool(config['models'].get(family, {}).get('version_pin')))
+    model_id, resolution, note=_resolved_model(model, model_catalog, pin=pin, pins_error=pins_error or error)
     return {'schema':1,'action':'run','alias':family,'tool':'codex','agent':'codex','model':model_id,'model_resolution':resolution,'effort':effort,
-            'reasons':['model_resolution:'+resolution],
+            'reasons':['model_resolution:'+resolution]+([note] if note else []),
             'orca_worker_args':['--agent','codex','--model',model_id]+(['--effort',effort] if effort else [])}
 
 def _usable(config, host, alias, available, model_id, orchestrator=False):
@@ -274,11 +311,17 @@ def _effort(m, want):
     return 'medium' if 'medium' in ef else ef[len(ef)//2]
 
 def route(config, *, host, level=None, task_type=None, role=None, failures=0, failure_kind=None, available=None, resolved=False, model_catalog=None,
-          failed_family=None, failed_models=(), implementer_family=None):
+          failed_family=None, failed_models=(), implementer_family=None, claude_catalog=None, paseo_snapshot=None, pins=None, pins_error=None):
     """LEVEL 5 (exceptional tier) is reachable only by escalation from LEVEL 4, never as a starting level."""
     if host not in config['hosts']: raise PolicyError('unknown_host')
     if (role is not None)==(task_type is not None or level is not None): raise PolicyError('invalid_selector')
     esc, high_risk, reasons=config['escalation'], False, []
+    offered=snapshot_ids(paseo_snapshot, 'claude') if host=='paseo' else None
+    def resolve(alias, effort):
+        """(model id, resolution, note) for an alias at an effort on this host."""
+        pin, error=_user_pin(config, alias, pins)
+        return _resolved_model(config['models'][alias], model_catalog, effort=effort, claude_catalog=claude_catalog, offered=offered,
+                               pin=pin, pins_error=pins_error or error)
     if available is not None: available=set(available)
     failed_families=_families(failed_family, 'unknown_failed_family')
     if implementer_family is not None and implementer_family not in FAMILIES: raise PolicyError('unknown_implementer_family')
@@ -337,7 +380,7 @@ def route(config, *, host, level=None, task_type=None, role=None, failures=0, fa
             first=((task_route() or [None])[0] or config['levels'][str(cur)][host]) if entry_lateral else None
             if entry_lateral and failure_kind in (None, *esc['counted_failure_kinds']) and task_type not in config.get('cross_family_review', {}).get('task_types', ()) \
                     and entry_lateral[0]!=first[0] and config['models'][entry_lateral[0]]['tool']==config['models'][first[0]]['tool']:
-                model_id, _=_resolved_model(config['models'][entry_lateral[0]], model_catalog)
+                model_id=resolve(*entry_lateral)[0]
                 if _usable(config, host, entry_lateral[0], available, model_id, False): lateral=tuple(entry_lateral); reasons.append('lateral_step')
                 else: reasons.append('lateral_unavailable:'+entry_lateral[0]); up(cur+1)
     lv=config['levels'][str(cur)] if cur else None
@@ -360,23 +403,25 @@ def route(config, *, host, level=None, task_type=None, role=None, failures=0, fa
         cands.sort(key=lambda c: config['models'][c[0]]['tool'] in failed_families)
         if cands[0][0]!=palias: reasons.append('l5_opposite_family:'+cands[0][0])
         palias, peffort=cands[0]
-        if not any(config['models'][a]['tool'] not in failed_families and _usable(config, host, a, available, _resolved_model(config['models'][a], model_catalog)[0], False) for a, _ in cands):
+        if not any(config['models'][a]['tool'] not in failed_families and _usable(config, host, a, available, resolve(a, e)[0], False) for a, e in cands):
             reasons.append('l5_opposite_family_unavailable')
     def select(cs):
         seen=set()
         for a, e in cs:
             if a in seen or (config['models'][a]['tier']=='exceptional' and cur!=top): continue
             seen.add(a)
-            model_id, model_resolution=_resolved_model(config['models'][a], model_catalog)
+            model_id, model_resolution, note=resolve(a, e)
             # A failed model may be named by alias, pinned id or the catalog-resolved id the router printed.
             if cur==4 and failed_models&{a, config['models'][a]['id'], model_id}:
                 reasons.append('excluded_failed_model:'+a); continue
             if _usable(config, host, a, available, model_id, orchestrator):
-                if a==palias or alternatives is not None:
-                    return (a, e, model_id, model_resolution)
-                # A fallback takes the effort that model is assigned at this level on another host, if any.
-                same=[x[1] for x in (lv or {}).values() if isinstance(x, list) and x and x[0]==a]
-                return (a, same[0] if same and (same[0] is None or same[0] in config['models'][a]['efforts']) else _effort(config['models'][a], e), model_id, model_resolution)
+                if a!=palias and alternatives is None:
+                    # A fallback takes the effort that model is assigned at this level on another host, if any.
+                    same=[x[1] for x in (lv or {}).values() if isinstance(x, list) and x and x[0]==a]
+                    e=same[0] if same and (same[0] is None or same[0] in config['models'][a]['efforts']) else _effort(config['models'][a], e)
+                    model_id, model_resolution, note=resolve(a, e)
+                if note and note not in reasons: reasons.append(note)
+                return (a, e, model_id, model_resolution)
             if a==palias: reasons.append('model_unavailable:'+a)
     degraded=False
     cfr=config.get('cross_family_review', {})
@@ -409,7 +454,7 @@ def route(config, *, host, level=None, task_type=None, role=None, failures=0, fa
         out.update(paseo_create_agent=None, paseo_profile=None, paseo_review=None)
         needs_wb=_write_block_needed(config, task_type)   # fail closed: judged from the type list, not from a reviewer entry that might be missing
         if chosen is None and action=='blocked_no_independent_reviewer' and needs_wb \
-                and not any(config['models'][a]['tool']=='claude' and _usable(config, host, a, available, _resolved_model(config['models'][a], model_catalog)[0], False) for a, _ in cands):
+                and not any(config['models'][a]['tool']=='claude' and _usable(config, host, a, available, resolve(a, e)[0], False) for a, e in cands):
             # Independence failed and the write-block (Claude plan-mode reviewer) cannot be met either: record both reasons.
             reasons.append('review_write_block_requires_claude_plan')
         if chosen is not None and action!='handoff_to_lead':
@@ -434,6 +479,12 @@ def route(config, *, host, level=None, task_type=None, role=None, failures=0, fa
     if action in ('escalate','handoff_to_lead'): out['handoff_fields']=list(esc['handoff_fields'])
     return out
 
+def _record(config, host, result):
+    alias, model_id=result.get('alias'), result.get('model')
+    if not model_id: return
+    written=config['models'].get(alias, {}).get('id') or config['codex_model_families'].get(alias)
+    record_resolutions([('%s:%s:%s'%(host, alias, result.get('effort')), written, model_id, result.get('model_resolution'))])
+
 def main(argv=None):
     p=argparse.ArgumentParser(prog='ai_policy.routing')
     p.add_argument('--host', required=True)
@@ -447,19 +498,25 @@ def main(argv=None):
     p.add_argument('--resolve-family', help='Resolve a project-selected Codex family without changing its tier or effort')
     p.add_argument('--effort', choices=('low','medium','high','xhigh','max','ultra'))
     p.add_argument('--config')
+    p.add_argument('--claude-catalog', help='Claude model catalog JSON; defaults to the newest Claude Code model cache')
+    p.add_argument('--paseo-models', help='Paseo model snapshot JSON; defaults to the one written by model-policy scan')
+    p.add_argument('--pins', help='User version pins JSON; defaults to ~/.config/ai-agent-policy/model-policy/pins.json')
+    p.add_argument('--no-record', action='store_true', help='do not record resolution changes')
     a=p.parse_args(argv)
     try:
         config=load_config(a.config)
         model_catalog=load_codex_model_catalog(a.model_catalog)
+        pins, pins_error=load_pins(a.pins)
         if a.resolve_family:
             if any((a.task_type,a.level,a.role,a.failures,a.failure_kind,a.resolved,a.available)):
                 raise PolicyError('invalid_selector')
             if a.host not in config['hosts']: raise PolicyError('unknown_host')
             if 'codex' not in config['hosts'][a.host]['tools']: raise PolicyError('unsupported_host')
-            result=resolve_codex_family(config,a.resolve_family,model_catalog=model_catalog,effort=a.effort)
+            result=resolve_codex_family(config,a.resolve_family,model_catalog=model_catalog,effort=a.effort,pins=pins,pins_error=pins_error)
             if a.host=='paseo':
                 result['orca_worker_args']=[]
                 result['paseo_create_agent']=_paseo_start_config(config,'codex',result['model'],a.effort)
+            if not a.no_record: _record(config, a.host, result)
             print(json.dumps(result, sort_keys=True)); return 0
         if a.effort is not None: raise PolicyError('invalid_selector')
         r=route(config, host=a.host, level=a.level, task_type=a.task_type, role=a.role, failures=a.failures,
@@ -467,9 +524,11 @@ def main(argv=None):
                 resolved=a.resolved, model_catalog=model_catalog,
                 failed_family=[x for x in a.failed_family.split(',') if x] if a.failed_family is not None else None,
                 failed_models=[x for x in a.failed_model.split(',') if x] if a.failed_model is not None else (),
-                implementer_family=a.implementer_family)
+                implementer_family=a.implementer_family, claude_catalog=load_claude_catalog(a.claude_catalog) or {},
+                paseo_snapshot=load_paseo_snapshot(a.paseo_models), pins=pins, pins_error=pins_error)
     except PolicyError as e:
         print(json.dumps({'schema':1,'error':str(e)}, sort_keys=True)); return 30
+    if not a.no_record: _record(config, a.host, r)
     print(json.dumps(r, sort_keys=True))
     return {'blocked_no_available_model':40,'blocked_no_independent_reviewer':40,'handoff_to_lead':41}.get(r['action'], 0)
 

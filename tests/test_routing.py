@@ -13,6 +13,9 @@ C=routing.load_config()
 def r(**k): return routing.route(C, **k)
 def pick(x): return (x['alias'], x['effort'])
 
+# CLI tests never read this machine's catalogs or pins and never record into its state directory.
+OFFLINE=['--claude-catalog','/nonexistent','--paseo-models','/nonexistent','--pins','/nonexistent','--no-record']
+
 class SharedRouteMigrationTests(unittest.TestCase):
     def test_shared_routes_reject_premium_as_routine_candidate(self):
         import copy
@@ -220,7 +223,7 @@ class RoutingTests(unittest.TestCase):
             p.write_text(json.dumps({'fetched_at':datetime.now(timezone.utc).isoformat(), 'models':[{'slug':'gpt-7-luna','visibility':'list','supported_in_api':True}]}))
             b=io.StringIO()
             with contextlib.redirect_stdout(b):
-                code=routing.main(['--host','codex','--task-type','docs','--model-catalog',str(p)])
+                code=routing.main(['--host','codex','--task-type','docs','--model-catalog',str(p),'--claude-catalog','/nonexistent','--paseo-models','/nonexistent','--pins','/nonexistent','--no-record'])
             result=json.loads(b.getvalue())
         self.assertEqual(code, 0)
         self.assertEqual((result['model'], result['model_resolution']), ('gpt-7-luna','codex_catalog'))
@@ -255,7 +258,7 @@ class RoutingTests(unittest.TestCase):
     def test_cli(self):
         def run(*a):
             b=io.StringIO()
-            with contextlib.redirect_stdout(b): code=routing.main(list(a))
+            with contextlib.redirect_stdout(b): code=routing.main(list(a)+OFFLINE)
             return code, json.loads(b.getvalue())
         self.assertEqual(run('--host','orca','--task-type','docs')[0], 0)
         code, x=run('--host','orca','--task-type','docs','--available','')
@@ -415,7 +418,7 @@ class CliNewInputsTests(unittest.TestCase):
     def test_cli_passes_new_inputs(self):
         def run(*a):
             b=io.StringIO()
-            with contextlib.redirect_stdout(b): code=routing.main(list(a))
+            with contextlib.redirect_stdout(b): code=routing.main(list(a)+OFFLINE)
             return code, json.loads(b.getvalue())
         nc=('--model-catalog','/nonexistent')
         code, x=run('--host','paseo','--level','4','--failures','2','--failure-kind','verification','--failed-family','claude',*nc)
@@ -540,7 +543,7 @@ class PaseoSecurityReviewIndependenceTests(unittest.TestCase):
     def test_cli_exit_code_and_state_preserved(self):
         def run(*a):
             b=io.StringIO()
-            with contextlib.redirect_stdout(b): code=routing.main(list(a))
+            with contextlib.redirect_stdout(b): code=routing.main(list(a)+OFFLINE)
             return code, json.loads(b.getvalue())
         nc=('--model-catalog','/nonexistent')
         code, x=run('--host','paseo','--task-type','security_review','--implementer-family','claude',*nc)
