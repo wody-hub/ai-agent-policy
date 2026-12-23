@@ -6,6 +6,10 @@
 
 Claude Code와 Codex의 전역 코어 및 Paseo 블록은 [전역 블록 도구](docs/global-blocks.md)로 관리한다. 현재 세션이 해당 지침을 실제로 읽었는지 확인한다. 전역 설치는 새 세션에 적용되며 실행 중인 세션을 바꾸지 않는다. 이 저장소의 별도 Paseo 어댑터는 승인된 호스트 통합이 없으면 정책 본문을 자동 전달하지 않는다.
 
+## 모델 정책 갱신 스킬
+
+설치나 업데이트 때 `python3 -B -m ai_policy.skills install --dry-run`으로 계획을 확인하고 `--plan-sha256`으로 `model-policy-update` 스킬을 함께 설치한다. 설치는 모델 정책, Paseo 설정, 권한을 바꾸지 않는다. 사용법은 [README의 모델 정책 갱신](README.md#모델-정책-갱신-model-policy-update)을 따른다.
+
 ## 프로젝트 정보가 필요한 경우
 
 전역 지침은 특정 프로젝트의 Gitflow·문서 위치·업무 ID·프로젝트 보정을 대신하지 않는다. 작업 전 저장소 루트, 실제 브랜치 및 기준 ref/SHA, 관련 지침과 문서 정본 위치를 확인하고 Worker에게 필요한 정보와 완료 조건을 전달한다. 기존 프로젝트 지침을 보존하며 공통 업무 기록은 [Task 지침](project-task-policy-setup.md)을 따른다.

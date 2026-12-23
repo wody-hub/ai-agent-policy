@@ -6,7 +6,7 @@ AI에게 개발 업무를 맡길 때 **누가 일을 할지, 어디에서 작업
 
 필요한 파일을 AI에게 읽히고 설치를 요청하면, 이후 작업에서 따라야 할 지침과 지원되는 설정을 구성합니다. 아래에서 각 파일이 어떤 상황에 필요한지 설명하고, 뒤쪽에서 상세 운영 전략을 다룹니다.
 
-기준일: **2026-10-07** · 모델 라우팅: **1.7.2**(2026-12-23 Opus·Sonnet 5.6 고정; 1.7.0의 Paseo 호스트·LEVEL 2 Terra 수평 단계·교차 계열 리뷰 추가, Orca·codex 출력도 달라짐) · Paseo 정책: **0.2.0**(2026-11-26 승인; 미검증 사실은 별도 표시) · 단독 도구 전략: **1.4.0** · Orca 단일 Worker 조율 경량화: **2026-11-09**(보관). 모델·추론 수준·실행 기능은 계정과 제공자, 설치 버전에 따라 달라지므로 적용할 때 다시 확인합니다.
+기준일: **2026-10-07** · 모델 라우팅: **1.8.0**(2026-12-23 Claude도 같은 계열의 최신 버전 자동 선택, Opus·Sonnet 기준 5.6; 1.7.0의 Paseo 호스트·LEVEL 2 Terra 수평 단계·교차 계열 리뷰 추가, Orca·codex 출력도 달라짐) · Paseo 정책: **0.2.0**(2026-11-26 승인; 미검증 사실은 별도 표시) · 단독 도구 전략: **1.4.0** · Orca 단일 Worker 조율 경량화: **2026-11-09**(보관). 모델·추론 수준·실행 기능은 계정과 제공자, 설치 버전에 따라 달라지므로 적용할 때 다시 확인합니다.
 
 ## 파일 설명과 설치 방법
 
@@ -85,7 +85,35 @@ Codex만 사용하면 Codex 파일부터, Claude Code만 사용하면 Claude 파
 | Paseo 사용 안내 | 이 파일을 읽고 전역 지침과 프로젝트별 작업 기준·필요한 지침의 접근 여부를 확인해줘. |
 | Task 프로젝트 | 이 파일을 끝까지 읽고 현재 프로젝트에 Task 관리 정책을 설치해줘. 문서 정본 위치와 브랜치 연결을 확인하고, Paseo 정책이 있으면 연동하고 없으면 Task 정책만 설치해줘. |
 
-파일을 읽거나 저장소를 내려받는 것만으로 설치되지는 않습니다. 에이전트가 파일 안의 설치 지시를 수행해야 적용됩니다. 범용 자동 설치·업데이트 스크립트는 제공하지 않습니다. 기존 설치를 갱신할 때도 최신 파일을 다시 적용하고 변경 diff와 보고를 확인합니다.
+파일을 읽거나 저장소를 내려받는 것만으로 설치되지는 않습니다. 에이전트가 파일 안의 설치 지시를 수행해야 적용됩니다. 범용 자동 설치·업데이트 스크립트는 제공하지 않습니다(예외: 아래 [모델 정책 갱신 스킬](#모델-정책-갱신-model-policy-update)의 설치 명령). 기존 설치를 갱신할 때도 최신 파일을 다시 적용하고 변경 diff와 보고를 확인합니다.
+
+### 모델 정책 갱신 (model-policy-update)
+
+새 모델·요금·성능이 바뀌었을 때 설치된 에이전트를 조사해 라우팅 정책과 비교하고, 승인한 변경만 적용하는 스킬입니다. 설치·업데이트·제거:
+
+```bash
+python3 -B -m ai_policy.skills install --dry-run              # 계획과 plan_sha256 (파일을 쓰지 않음)
+python3 -B -m ai_policy.skills install --plan-sha256 <값>     # 설치 또는 갱신
+python3 -B -m ai_policy.skills check
+python3 -B -m ai_policy.skills remove --dry-run               # 같은 방식으로 제거
+```
+
+`--agents claude,codex,gemini,antigravity`로 대상을 고를 수 있고 기본은 설치된 도구입니다. Claude Code는 `~/.claude/skills`, Codex·Gemini CLI·Antigravity는 공용 `~/.agents/skills`를 읽습니다. 필요한 코드까지 복사하므로 저장소 위치가 바뀌어도 실행되며, 직접 고친 파일과 같은 이름의 다른 스킬은 덮어쓰지 않습니다. 설치는 모델 정책을 바꾸지 않습니다. 비교·적용 대상 저장소는 설치 기록에 남고(연결 worktree에서 설치하면 그 main 체크아웃), `--repo`나 `AI_AGENT_POLICY_REPO`로 바꿀 수 있습니다.
+
+사용: 에이전트에게 “모델 정책 최신화해줘”라고 하거나 `/model-policy-update`(Codex는 `$model-policy-update`)를 호출합니다.
+
+| 인자 | 동작 |
+| --- | --- |
+| (없음) | 탐색 → 조사 상태 확인 → 비교 → 보고서와 변경 제안. 정책을 바꾸지 않음 |
+| `--scan` | 설치된 에이전트, 버전, 로그인 상태, 모델·추론 수준 (모델 실행 없음) |
+| `--research [--merge 파일…] [--full]` | 갱신이 필요한 조사 구간 확인, 수집한 조사 JSON 검사·저장 |
+| `--compare` | 저장한 조사와 현재 정책 비교 |
+| `--dry-run` | 제안한 변경의 diff와 `plan_sha256` |
+| `--apply --plan-sha256 <값>` | 승인한 변경 적용(백업, 동시 수정 감지, 검증 실패 시 원복) |
+| `--rollback [--dry-run]` | 적용 이후 손대지 않았으면 이전 내용으로 복원 |
+| `--history` / `--due` / `--eval` / `--verify` | 이력, 갱신 필요 여부(스케줄 등록 안 함), 자체 평가 시나리오, 요청·실제 모델 대조(토큰 사용, 승인 필요) |
+
+터미널에서는 `python3 -B -m ai_policy.model_policy <인자> --repo <저장소>`로도 실행합니다. 조사 결과, 보고서, 제안, 적용 이력은 저장소 밖 `~/.local/state/ai-policy/model-policy/`에 사용자 전용 권한으로 둡니다. 조사 형식과 평가 기준은 [`skills/model-policy-update/`](skills/model-policy-update/SKILL.md)를 보세요. 바꿀 수 있는 것은 모델 선택·배정뿐이며 권한, 승격 규칙, 리뷰 규칙, 작업 절차는 바꾸지 않습니다. 정책을 적용한 뒤의 Paseo 프로필 동기화와 커밋은 따로 승인합니다.
 
 ### 네 정책의 독립 설치와 조합
 
@@ -138,9 +166,9 @@ Codex만 사용하면 Codex 파일부터, Claude Code만 사용하면 Claude 파
 
 **Paseo(와 병행기 Orca)에서는 Terra·Luna·Sonnet을 역할과 유형에 맞춰 배정합니다.** Paseo 오케스트레이터(Root·Coordinator)는 Paseo 도구가 있는 Claude Sonnet high만 쓰고 대체 후보가 없습니다. Opus·Sol은 승격 조건이나 고위험 작업에서만, Fable·Astra는 Opus·Sol로도 해결하지 못한 최종 단계에서만 사용합니다. 라우터는 필수 품질 기준을 먼저 충족한 경로의 전체 비용을 비교합니다. 평가 기준은 토큰 수가 적은 모델이 아니라 **작업을 성공적으로 끝내는 데 든 총비용**입니다.
 
-모델 ID·작업 유형·승격 순서·재시도 상한·대체 모델은 [`policy/model-routing.json`](policy/model-routing.json) 한 곳에서 관리합니다. Codex의 Luna·Sol·Astra와 프로젝트 전용 Terra 선택은 실행할 때마다 30일 이내에 갱신된 `CODEX_HOME/models_cache.json`에서 해당 계열의 최신 표시 가능·API 지원 모델을 찾아 사용합니다. 설정의 `id`는 캐시가 없거나 오래됐거나 계열 일치 모델이 없을 때 쓰는 마지막 확인 ID입니다. 캐시는 읽기만 하며 자동 갱신하지 않습니다. Claude 모델은 현재 명시된 버전을 고정해서 사용합니다.
+모델 ID·작업 유형·승격 순서·재시도 상한·대체 모델은 [`policy/model-routing.json`](policy/model-routing.json) 한 곳에서 관리합니다. Codex의 Luna·Sol·Astra와 프로젝트 전용 Terra 선택은 실행할 때마다 30일 이내에 갱신된 `CODEX_HOME/models_cache.json`에서 해당 계열의 최신 표시 가능·API 지원 모델을 찾아 사용합니다. 설정의 `id`는 캐시가 없거나 오래됐거나 계열 일치 모델이 없을 때 쓰는 마지막 확인 ID입니다. 캐시는 읽기만 하며 자동 갱신하지 않습니다. Claude의 Sonnet·Haiku·Opus·Fable도 같은 방식으로, Claude Code가 갱신하는 로컬 모델 목록(`~/.claude/cache/model-catalog`)에서 **같은 계열의** 최신 버전을 고릅니다. 역할의 계열과 추론 수준은 바뀌지 않고, 설정의 `id`보다 낮은 버전은 고르지 않으며, Paseo 호스트는 최근 7일 안에 읽은 Paseo 모델 목록이 있으면 거기 있는 버전만 씁니다. 버전을 고정하려면 `~/.config/ai-agent-policy/model-policy/pins.json` 또는 모델의 `version_pin`을 씁니다. 라우팅 중에는 네트워크를 쓰지 않습니다.
 
-라우팅 결과의 `model_resolution`이 `codex_catalog`이면 현재 Codex 모델 캐시에서 세대를 선택한 것입니다. `pinned_fallback`이면 캐시가 없거나 30일보다 오래됐거나 일치 항목이 없어 설정의 마지막 확인 ID를 사용한 것이므로 최신 세대라고 간주하지 말고, Codex가 모델 캐시를 갱신한 뒤 라우팅을 다시 확인합니다.
+라우팅 결과의 `model_resolution`이 `codex_catalog`·`claude_catalog`이면 현재 모델 목록에서 버전을 선택한 것이고, `user_pin`·`pinned`이면 고정한 값입니다. 해석 결과가 이전과 달라지면 사용자 상태 폴더의 `resolution-changes.jsonl`에 남습니다. `pinned_fallback`이면 캐시가 없거나 30일보다 오래됐거나 일치 항목이 없어 설정의 마지막 확인 ID를 사용한 것이므로 최신 세대라고 간주하지 말고, Codex가 모델 캐시를 갱신한 뒤 라우팅을 다시 확인합니다.
 
 | 복잡도 | 대상 예시 | Paseo·Orca Worker | Claude 단독 | Codex 단독 |
 | --- | --- | --- | --- | --- |
