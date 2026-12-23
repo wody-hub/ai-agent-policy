@@ -5,7 +5,7 @@
   "model": "claude-sonnet-5-6",
   "modeId": "auto",
   "thinkingOptionId": "high",
-  "notes": "Approved 2026-11-25: orchestrators run on Claude (Codex has no Paseo tools). Coordinates only, never edits code. Policy default was Terra high."
+  "notes": "Coordinates only, never edits code. Needs a tool that has the Paseo tools."
  },
  {
   "id": "project-coordinator",
@@ -13,7 +13,7 @@
   "model": "claude-sonnet-5-6",
   "modeId": "auto",
   "thinkingOptionId": "high",
-  "notes": "Approved 2026-11-25: Claude Sonnet high (policy alternate). Do not lower effort. Creates Codex/Claude workers from these profiles; workers have no Paseo tools if Codex."
+  "notes": "Splits one project into tasks and creates workers from these profiles. Do not lower its effort."
  },
  {
   "id": "dev-l1-simple",
@@ -29,7 +29,7 @@
   "model": "gpt-6-luna",
   "modeId": "auto",
   "thinkingOptionId": "high",
-  "notes": "LEVEL 2: feature, api, frontend, bugfix, extension. Alternate: Sonnet high."
+  "notes": "LEVEL 2: feature, api, frontend, bugfix, extension."
  },
  {
   "id": "dev-l3-complex",
@@ -37,7 +37,7 @@
   "model": "claude-sonnet-5-6",
   "modeId": "auto",
   "thinkingOptionId": "high",
-  "notes": "LEVEL 3: multi-module, state, performance, async, integration, refactor implementation, complex frontend. Alternate: Terra high."
+  "notes": "LEVEL 3: multi-module, state, performance, async, integration, refactor implementation, complex frontend."
  },
  {
   "id": "l4-critical",
@@ -45,7 +45,7 @@
   "model": "claude-opus-5-6",
   "modeId": "auto",
   "thinkingOptionId": "high",
-  "notes": "LEVEL 4: architecture major, concurrency, codebase-wide, security, data integrity, or escalation after 2 failures. Premium: max 1 concurrent, reason required. Alternate: Sol high."
+  "notes": "LEVEL 4: architecture major, concurrency, codebase-wide, security, data integrity, or escalation after 2 failures. Premium: max 1 concurrent, reason required."
  },
  {
   "id": "l5-last-resort",
@@ -53,7 +53,7 @@
   "model": "claude-fable-5-2",
   "modeId": "auto",
   "thinkingOptionId": "high",
-  "notes": "ONLY after LEVEL 4 failed twice on the same root problem. Never a starting level. Alternate: Astra high."
+  "notes": "ONLY after LEVEL 4 failed twice on the same root problem. Never a starting level."
  },
  {
   "id": "review-codex-work",
@@ -69,7 +69,7 @@
   "model": "gpt-6.1-terra",
   "modeId": "auto",
   "thinkingOptionId": "high",
-  "notes": "Independent review of Claude-implemented work. Instruct read-only. Alternate: Luna high. Codex has no Paseo tools in Paseo; it reports by its final message."
+  "notes": "Independent review of Claude-implemented work. Instruct read-only. Codex has no Paseo tools in Paseo; it reports by its final message."
  },
  {
   "id": "lookup",

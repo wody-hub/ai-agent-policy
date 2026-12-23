@@ -13,6 +13,10 @@ def now(): return datetime.now(timezone.utc)
 
 def stamp(t=None): return (t or now()).strftime('%Y%m%dT%H%M%SZ')
 
+def precise(t=None):
+    """Sorts in the order things happened, also within one second and next to names made by stamp()."""
+    return (t or now()).strftime('%Y%m%dT%H%M%S.%fZ')
+
 def iso(t=None): return (t or now()).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 class Store:

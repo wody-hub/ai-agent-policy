@@ -15,6 +15,8 @@ from ai_policy.model_policy import apply, cli, compare, discover, report, resear
 from ai_policy.model_policy.store import Store
 from ai_policy.routing import load_config, route
 
+from tests import ASSIGNMENTS
+
 ROOT=Path(__file__).resolve().parents[1]
 SKILL=ROOT/'skills'/'model-policy-update'
 NOW=datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
@@ -65,9 +67,8 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.tmp=Path(tempfile.mkdtemp()).resolve(); self.addCleanup(shutil.rmtree, self.tmp, True)
         self.home=self.tmp/'home'; self.home.mkdir()
-        self.repo=self.tmp/'repo'; (self.repo/'policy').mkdir(parents=True)
-        shutil.copy(ROOT/'policy/model-routing.json', self.repo/'policy/model-routing.json')
-        self.policy=self.repo/'policy/model-routing.json'
+        self.policy=self.home/'.config/ai-agent-policy/model-policy/assignments.json'; self.policy.parent.mkdir(parents=True)
+        shutil.copy(ASSIGNMENTS, self.policy)
         self.original=self.policy.read_bytes()
         self.store=Store(self.home)
         patcher=mock.patch.object(discover, 'PASEO_APP', self.tmp/'no-app'); patcher.start(); self.addCleanup(patcher.stop)
@@ -301,11 +302,11 @@ class ApplyTests(Base):
     def proposal(self, *ops, reason='test change'):
         return {'schema':1, 'base_sha256':apply.sha(self.policy.read_bytes()), 'reason':reason, 'operations':list(ops)}
     ROUTE={'op':'set_task_route', 'task_type':'bugfix', 'entries':[['sonnet', 'high'], ['luna', 'high']]}
-    def plan(self, *ops, **kw): return apply.build_plan(self.repo, self.proposal(*ops, **kw))[0]
+    def plan(self, *ops, **kw): return apply.build_plan(self.proposal(*ops, **kw), home=self.home)[0]
     def do(self, *ops, discovery=None):
         proposal=self.proposal(*ops)
-        digest=apply.build_plan(self.repo, proposal, discovery)[0]['plan_sha256']
-        return apply.apply(self.repo, proposal, digest, self.store, discovery=discovery)
+        digest=apply.build_plan(proposal, discovery, home=self.home)[0]['plan_sha256']
+        return apply.apply(proposal, digest, self.store, discovery=discovery, home=self.home)
 
     def test_dry_run_changes_nothing_and_shows_only_the_changed_lines(self):
         plan=self.plan(self.ROUTE)
@@ -315,7 +316,7 @@ class ApplyTests(Base):
         self.assertEqual(len(changed), 5)
 
     def test_apply_needs_the_approved_hash(self):
-        with self.assertRaises(PolicyError): apply.apply(self.repo, self.proposal(self.ROUTE), 'guess', self.store)
+        with self.assertRaises(PolicyError): apply.apply(self.proposal(self.ROUTE), 'guess', self.store, home=self.home)
         self.assertEqual(self.policy.read_bytes(), self.original)
 
     def test_apply_persists_bumps_version_and_routes(self):
@@ -325,8 +326,9 @@ class ApplyTests(Base):
         self.assertEqual(route(config, host='paseo', task_type='bugfix')['alias'], 'sonnet')
         self.assertEqual(config['version'].split('.')[-1], str(int(json.loads(self.original)['version'].split('.')[-1])+1))
         self.assertEqual(config['changelog'][0]['change'], 'test change')
-        before=json.loads(self.original)
-        self.assertEqual({k for k in before if before[k]!=config[k]}, {'version', 'changelog', 'task_routes'})
+        before, after=json.loads(self.original), json.loads(self.policy.read_bytes())
+        self.assertEqual(set(before), set(after))
+        self.assertEqual({k for k in before if before[k]!=after[k]}, {'version', 'changelog', 'task_routes'})
         meta=apply.history(self.store)[-1]
         self.assertEqual((meta['status'], meta['approval']['plan_sha256']), ('applied', result['plan_sha256']))
 
@@ -341,7 +343,7 @@ class ApplyTests(Base):
         for expected, op in cases.items():
             with self.subTest(expected):
                 if expected=='new fallback cycle':
-                    errors=apply.build_plan(self.repo, self.proposal(op, {'op':'set_fallbacks', 'alias':'terra', 'fallbacks':['sol']}))[0]['errors']
+                    errors=apply.build_plan(self.proposal(op, {'op':'set_fallbacks', 'alias':'terra', 'fallbacks':['sol']}), home=self.home)[0]['errors']
                     self.assertTrue(any(expected in e for e in errors), errors)
                     continue
                 try: errors=self.plan(*([op] if op else []))['errors']
@@ -351,7 +353,7 @@ class ApplyTests(Base):
 
     def test_model_missing_on_this_machine_is_refused(self):
         _, found=self.scan()
-        plan=apply.build_plan(self.repo, self.proposal({'op':'set_model_id', 'alias':'sonnet', 'id':'claude-sonnet-9-9'}), found)[0]
+        plan=apply.build_plan(self.proposal({'op':'set_model_id', 'alias':'sonnet', 'id':'claude-sonnet-9-9'}), found, home=self.home)[0]
         self.assertTrue(any('not available on this machine' in e for e in plan['errors']), plan['errors'])
 
     def test_only_model_selection_can_change(self):
@@ -364,46 +366,46 @@ class ApplyTests(Base):
 
     def test_concurrent_edit_stops_the_apply(self):
         proposal=self.proposal(self.ROUTE)
-        digest=apply.build_plan(self.repo, proposal)[0]['plan_sha256']
+        digest=apply.build_plan(proposal, home=self.home)[0]['plan_sha256']
         edited=self.original.replace(b'"schema": 1,', b'"schema": 1, ', 1)
         self.policy.write_bytes(edited)
-        with self.assertRaises(PolicyError): apply.apply(self.repo, proposal, digest, self.store)
+        with self.assertRaises(PolicyError): apply.apply(proposal, digest, self.store, home=self.home)
         self.assertEqual(self.policy.read_bytes(), edited)
 
     def test_edit_during_the_write_is_not_overwritten(self):
         proposal=self.proposal(self.ROUTE)
-        digest=apply.build_plan(self.repo, proposal)[0]['plan_sha256']
+        digest=apply.build_plan(proposal, home=self.home)[0]['plan_sha256']
         real=apply.build_plan
         def plan_then_edit(*a, **kw):
             out=real(*a, **kw); self.policy.write_bytes(self.original+b'\n'); return out
         with mock.patch.object(apply, 'build_plan', plan_then_edit):
-            with self.assertRaises(PolicyError): apply.apply(self.repo, proposal, digest, self.store)
+            with self.assertRaises(PolicyError): apply.apply(proposal, digest, self.store, home=self.home)
         self.assertEqual(self.policy.read_bytes(), self.original+b'\n')
         self.assertEqual(apply.history(self.store)[-1]['status'], 'failed')
 
     def test_failed_verification_restores_the_old_file(self):
         proposal=self.proposal(self.ROUTE)
-        digest=apply.build_plan(self.repo, proposal)[0]['plan_sha256']
+        digest=apply.build_plan(proposal, home=self.home)[0]['plan_sha256']
         real=apply.route_check
         calls=[]
         def broken(config):
             calls.append(1)
             return real(config) if len(calls)==1 else ['injected failure']
         with mock.patch.object(apply, 'route_check', broken):
-            with self.assertRaises(PolicyError): apply.apply(self.repo, proposal, digest, self.store)
+            with self.assertRaises(PolicyError): apply.apply(proposal, digest, self.store, home=self.home)
         self.assertEqual(self.policy.read_bytes(), self.original)
 
     def test_rollback_restores_bytes_and_refuses_after_user_edits(self):
         self.do(self.ROUTE)
         applied=self.policy.read_bytes()
-        self.assertFalse(apply.rollback(self.repo, self.store, dry_run=True)['rolled_back'])
+        self.assertFalse(apply.rollback(self.store, dry_run=True, home=self.home)['rolled_back'])
         self.assertEqual(self.policy.read_bytes(), applied)
         self.policy.write_bytes(applied+b'\n')
-        with self.assertRaises(PolicyError): apply.rollback(self.repo, self.store)
+        with self.assertRaises(PolicyError): apply.rollback(self.store, home=self.home)
         self.policy.write_bytes(applied)
-        self.assertTrue(apply.rollback(self.repo, self.store)['rolled_back'])
+        self.assertTrue(apply.rollback(self.store, home=self.home)['rolled_back'])
         self.assertEqual(self.policy.read_bytes(), self.original)
-        with self.assertRaises(PolicyError): apply.rollback(self.repo, self.store)
+        with self.assertRaises(PolicyError): apply.rollback(self.store, home=self.home)
 
     def test_history_is_private(self):
         self.do(self.ROUTE)
@@ -413,7 +415,7 @@ class ApplyTests(Base):
 class CliTests(Base):
     def call(self, *argv, machine=None):
         machine=machine or FakeMachine(self.home)
-        return cli.run(['--home', str(self.home), '--repo', str(self.repo), *argv], env=machine.env())
+        return cli.run(['--home', str(self.home), *argv], env=machine.env())
 
     def test_default_run_reports_without_changing_anything(self):
         result=self.call()
@@ -445,8 +447,7 @@ class CliTests(Base):
         self.assertEqual(self.call('--eval')['runs_executed'], 0)
         self.assertFalse(self.call('--due')['scheduled'])
 
-    def test_bad_repo_and_bad_research(self):
-        with self.assertRaises(PolicyError): cli.find_repo(str(self.tmp), self.home)
+    def test_bad_research(self):
         bad=self.tmp/'bad.json'; bad.write_text('{"schema": 2}')
         with self.assertRaises(PolicyError): self.call('--research', '--merge', str(bad))
 

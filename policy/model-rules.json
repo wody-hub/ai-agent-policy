@@ -1,0 +1,201 @@
+{
+  "schema": 1,
+  "version": "2.0.0",
+  "purpose": "Rules only. Model names, versions and assignments are per machine: ~/.config/ai-agent-policy/model-policy/assignments.json, proposed by the model-policy-update skill and approved by the user.",
+  "selection": {
+    "note": "Conditions for the first assignment on a machine. tiers are derived from what the machine offers: families of one tool ordered by measured price become economy, standard, premium, exceptional. The first listed tier that has a model wins. A measurement can move a route between economy and standard only, within the cost limit; premium and exceptional are never a starting choice below LEVEL 4.",
+    "levels": {
+      "1": {"tiers": ["economy", "standard"], "efforts": ["medium", "low"], "profile": "simple"},
+      "2": {"tiers": ["economy", "standard"], "efforts": ["high", "medium"], "profile": "developer"},
+      "3": {"tiers": ["standard", "economy"], "efforts": ["high"], "profile": "developer"},
+      "4": {"tiers": ["premium", "exceptional", "standard"], "efforts": ["high"], "profile": "developer"},
+      "5": {"tiers": ["exceptional", "premium", "standard"], "efforts": ["high"], "profile": "developer"}
+    },
+    "lateral": {"tiers": ["standard"], "efforts": ["high"]},
+    "roles": {
+      "root_orchestrator": {"tiers": ["standard", "economy"], "efforts": ["high", "medium"], "profile": "root_orchestrator"},
+      "project_coordinator": {"tiers": ["standard", "economy"], "efforts": ["high", "medium"], "profile": "sub_orchestrator"},
+      "lookup": {"tiers": ["economy", "standard"], "efforts": ["medium", "low"], "profile": "simple"}
+    },
+    "task_routes": {
+      "requirements": {"tiers": ["standard", "economy"], "efforts": ["high"], "profile": "sub_orchestrator"},
+      "decomposition": {"tiers": ["standard", "economy"], "efforts": ["high"], "profile": "sub_orchestrator"},
+      "architecture": {"tiers": ["standard", "economy"], "efforts": ["high"], "profile": "sub_orchestrator"},
+      "refactor_design": {"tiers": ["standard", "economy"], "efforts": ["high"], "profile": "developer"},
+      "db_design": {"tiers": ["standard", "economy"], "efforts": ["high"], "profile": "developer"},
+      "test_design": {"tiers": ["standard", "economy"], "efforts": ["high"], "profile": "developer"},
+      "log_summary": {"tiers": ["economy", "standard"], "efforts": ["low", "medium"], "profile": "simple"},
+      "review": {"tiers": ["standard", "economy"], "efforts": ["medium", "high"], "profile": "reviewer"},
+      "security_review": {"tiers": ["standard", "economy"], "efforts": ["high"], "profile": "reviewer", "first_tool": "claude"},
+      "release_validation": {"tiers": ["standard", "economy"], "efforts": ["high"], "profile": "reviewer"},
+      "code_review_codex": {"tiers": ["standard", "economy"], "efforts": ["medium", "high"], "profile": "reviewer", "tool": "claude"},
+      "important_review_codex": {"tiers": ["standard", "economy"], "efforts": ["high"], "profile": "reviewer", "tool": "claude"},
+      "code_review_claude": {"tiers": ["standard", "economy"], "efforts": ["high"], "profile": "reviewer", "tool": "codex"},
+      "diagnose_codex_failure": {"tiers": ["standard", "economy"], "efforts": ["high"], "profile": "developer", "tool": "claude"},
+      "diagnose_claude_failure": {"tiers": ["standard", "economy"], "efforts": ["high"], "profile": "developer", "tool": "codex"}
+    }
+  },
+  "hosts": {
+    "orca": {
+      "tools": ["claude", "codex"],
+      "task_routes_key": "task_routes",
+      "description": "Confirmed Orca task: Controller may assign either tool per worker."
+    },
+    "claude": {"tools": ["claude"], "description": "Claude Code session outside Orca."},
+    "codex": {"tools": ["codex"], "description": "Codex session outside Orca."},
+    "paseo": {
+      "tools": ["claude", "codex"],
+      "orchestrator_tools": ["claude"],
+      "alternatives_key": "paseo_alternatives",
+      "task_routes_key": "task_routes",
+      "default_mode_id": "auto",
+      "description": "Confirmed Paseo task: orchestrators need Paseo tools (Claude only); workers may be Claude or Codex. Output is a create_agent starting configuration; the Owner computes attempts, escalation and concurrency."
+    }
+  },
+  "roles": {
+    "root_orchestrator": {"level": 2, "orchestrator": true},
+    "project_coordinator": {"level": 2, "orchestrator": true},
+    "lookup": {"level": 1}
+  },
+  "levels": {
+    "1": {"name": "simple"},
+    "2": {
+      "name": "general",
+      "lateral_note": "After one counted failure at LEVEL 2 the standard-tier lateral model gets the second and last LEVEL 2 attempt; fallbacks are off for this step. Never a premium model."
+    },
+    "3": {"name": "complex"},
+    "4": {"name": "critical"},
+    "5": {
+      "name": "last_resort",
+      "note": "Reached only by escalation after LEVEL 4 fails twice on the same root problem. Never a starting level."
+    }
+  },
+  "task_types": {
+    "rename": 1,
+    "simple_edit": 1,
+    "docs": 1,
+    "tests": 1,
+    "codegen": 1,
+    "simple_ui": 1,
+    "pattern_repeat": 1,
+    "analysis": 1,
+    "feature": 2,
+    "api": 2,
+    "data_logic": 2,
+    "frontend": 2,
+    "bugfix": 2,
+    "extension": 2,
+    "review": 2,
+    "complex_analysis": 2,
+    "multi_module": 3,
+    "state_management": 3,
+    "performance": 3,
+    "async": 3,
+    "integration": 3,
+    "data_flow": 3,
+    "architecture": 3,
+    "important_review": 3,
+    "requirements": 2,
+    "decomposition": 2,
+    "task_coordination": 1,
+    "refactor_design": 3,
+    "refactor_implementation": 3,
+    "frontend_complex": 3,
+    "db_design": 3,
+    "diagnose_codex_failure": 2,
+    "diagnose_claude_failure": 2,
+    "test_design": 2,
+    "test_implementation": 2,
+    "code_review_codex": 2,
+    "important_review_codex": 3,
+    "code_review_claude": 2,
+    "security_review": 3,
+    "release_validation": 2,
+    "log_summary": 1,
+    "architecture_major": 4,
+    "concurrency": 4,
+    "codebase_wide": 4,
+    "security": 4,
+    "data_integrity": 4
+  },
+  "cross_family_review": {
+    "task_types": ["review", "code_review_codex", "code_review_claude", "important_review", "important_review_codex", "security_review"],
+    "blocking_types": ["security_review"],
+    "note": "With an implementer_family the reviewer must be the other family. If it is unavailable ordinary reviews proceed with degraded_independence=true; blocking_types and high-risk reviews are blocked. task_types must equal review_mode.task_types (validated by the loader)."
+  },
+  "paseo_profiles_note": "The Paseo agent profiles that `python3 -B -m ai_policy.paseo check|sync` manages, together with any extra profile in the machine's assignments. Each profile has at most one selector (role | level | task_types). The machine's assignments supply the model: the selector's own entry, or an explicit `expect` for task_types.",
+  "paseo_profiles": {
+    "root-orchestrator": {
+      "role": "root_orchestrator",
+      "description": "Coordinates only, never edits code. Needs a tool that has the Paseo tools."
+    },
+    "project-coordinator": {
+      "role": "project_coordinator",
+      "description": "Splits one project into tasks and creates workers from these profiles. Do not lower its effort."
+    },
+    "dev-l1-simple": {
+      "level": 1,
+      "description": "LEVEL 1: rename, simple edit, docs, tests, boilerplate, pattern repeat, task coordination."
+    },
+    "dev-l2-general": {"level": 2, "description": "LEVEL 2: feature, api, frontend, bugfix, extension."},
+    "dev-l3-complex": {
+      "level": 3,
+      "description": "LEVEL 3: multi-module, state, performance, async, integration, refactor implementation, complex frontend."
+    },
+    "l4-critical": {
+      "level": 4,
+      "description": "LEVEL 4: architecture major, concurrency, codebase-wide, security, data integrity, or escalation after 2 failures. Premium: max 1 concurrent, reason required."
+    },
+    "l5-last-resort": {"level": 5, "description": "ONLY after LEVEL 4 failed twice on the same root problem. Never a starting level."},
+    "review-codex-work": {
+      "task_types": ["code_review_codex"],
+      "description": "Independent read-only review of Codex-implemented work. Important reviews: thinking high."
+    },
+    "review-claude-work": {
+      "task_types": ["code_review_claude"],
+      "description": "Independent review of Claude-implemented work. Instruct read-only. Codex has no Paseo tools in Paseo; it reports by its final message."
+    },
+    "lookup": {
+      "role": "lookup",
+      "description": "Bounded lookup, extraction, log summary (log_summary: thinking low). No design or security."
+    }
+  },
+  "review_mode": {
+    "task_types": ["review", "code_review_codex", "code_review_claude", "important_review", "important_review_codex", "security_review"],
+    "write_block_required_task_types": ["security_review"],
+    "claude": {
+      "modeId": "plan",
+      "enforced": null,
+      "note": "Described by Paseo as analysis without executing tools or edits; not verified by a write attempt."
+    },
+    "codex": {
+      "modeId": "auto",
+      "features": {"plan_mode": true},
+      "enforced": false,
+      "evidence": "git_status_diff_unchanged",
+      "note": "plan_mode is an instruction-level limit, not a tool or sandbox block. Check that git status and the diff are unchanged before and after the review."
+    }
+  },
+  "high_risk_types": ["security", "auth", "crypto", "production_infra", "destructive_db", "data_loss_migration", "data_integrity"],
+  "escalation": {
+    "reasoning_failures_before_escalation": 2,
+    "counted_failure_kinds": ["verification", "reasoning", "unclear_cause", "complexity_growth"],
+    "immediate_failure_kinds": ["architecture_risk", "contradictory_requirements", "data_integrity_risk"],
+    "non_model_failure_kinds": ["environment", "permission", "external_service", "test_environment", "tool", "model_unavailable"],
+    "attempt_count_resets_on_model_change": false,
+    "return_to_default_after_resolution": true,
+    "handoff_fields": ["goal", "related_files", "current_state", "errors", "attempts", "hypotheses", "decision_needed"]
+  },
+  "limits": {
+    "max_attempts_per_executor": 2,
+    "max_run_attempts_non_model": 3,
+    "max_parallel_workers": 3,
+    "premium_tiers": ["premium", "exceptional"],
+    "premium_requires_reason": true,
+    "exceptional_only_as_last_resort": true,
+    "max_concurrent_premium_workers": 1,
+    "token_budget_per_task": null,
+    "cost_budget_per_task_usd": null
+  },
+  "recommendation": {"min_samples": 5, "metric": "cost_per_successful_task"}
+}

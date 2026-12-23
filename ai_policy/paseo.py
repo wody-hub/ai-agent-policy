@@ -262,7 +262,7 @@ def _refusal(config, alias, current_model, desired_model, model_catalog):
     if config['models'][alias]['tool']=='codex':
         family=config['models'][alias]['codex_family']
         if resolve_codex_family(config, family, model_catalog=model_catalog)['model_resolution']=='pinned_fallback': return 'pinned_fallback'
-        # Generations are only comparable within one family (Terra 6.1 -> Luna 6 or Sol 6.2 -> Terra 6.1 is a family change, not a downgrade).
+        # Generations are only comparable within one family (moving to another family is a change of family, not a downgrade).
         a, b=_generation(desired_model), _generation(current_model)
         return 'downgrade' if a and b and _codex_family(desired_model)==_codex_family(current_model) and a<b else None
     a, b=_claude_version(desired_model), _claude_version(current_model)
@@ -424,13 +424,13 @@ def main(argv=None):
     p=argparse.ArgumentParser(prog='ai_policy.paseo'); sub=p.add_subparsers(dest='cmd', required=True)
     q=sub.add_parser('check', help='Read-only: compare Paseo agent profiles with policy paseo_profiles')
     q.add_argument('--config', type=Path, default=DEFAULT_PASEO_CONFIG, help='Paseo config.json (default ~/.paseo/config.json)')
-    q.add_argument('--policy', help='model-routing.json; defaults to the repository policy')
+    q.add_argument('--policy', help='a complete policy JSON; defaults to the repository rules joined with the assignments of this machine')
     q.add_argument('--model-catalog', help='Codex model cache JSON; defaults to CODEX_HOME/models_cache.json')
     q.add_argument('--claude-catalog', help='Claude model catalog JSON; defaults to the newest Claude Code model cache')
     q.add_argument('--paseo-models', type=Path, help='Offline JSON of Paseo list_models (provider claude): {"models":[{"id":...}]} or a bare list; reports newer same-family ids')
     s=sub.add_parser('sync', help='Write policy values into managed Paseo profiles. Dry run unless --plan-sha256 is given')
     s.add_argument('--config', type=Path, default=DEFAULT_PASEO_CONFIG, help='Paseo config.json (default ~/.paseo/config.json)')
-    s.add_argument('--policy', help='model-routing.json; defaults to the repository policy')
+    s.add_argument('--policy', help='a complete policy JSON; defaults to the repository rules joined with the assignments of this machine')
     s.add_argument('--model-catalog', help='Codex model cache JSON; defaults to CODEX_HOME/models_cache.json')
     s.add_argument('--claude-catalog', help='Claude model catalog JSON; defaults to the newest Claude Code model cache')
     for x in (q, s):

@@ -86,7 +86,7 @@ POLICY A — Gitflow와 작업 위치 불변 조건
 POLICY B — 호스트에 중립적인 지휘와 실행
 - Main은 사용자 의도, 우선순위, 완료 조건, 최종 판단을 맡는다.
 - Controller는 Orca 조회, Gitflow 기준과 작업 위치 확인, 모델 선택, Worker 배정, 상태·결과 회수와 아래의 최소 Task 등록 부트스트랩만 맡는다. 운영 체계를 중복 만들지 않는다.
-- 단일 프로젝트·단일 Worker·짧고 동기적인 저위험 목표는 Main이 Controller 역할을 겸해 Orca Worker 하나를 직접 조율할 수 있다. 실제 조사·구현·문서 작성·검증은 Orca 관리 Worker가 수행한다. 복수 프로젝트, 병렬 Worker, 장기 실행, 고위험·복잡한 조율은 Project·Goal별 Controller를 둔다(POLICY C의 project_coordinator 경로, 기본 Luna high). 정책 설명·상태 조회처럼 실행 목표가 없는 요청에는 Controller·Run을 만들지 않는다.
+- 단일 프로젝트·단일 Worker·짧고 동기적인 저위험 목표는 Main이 Controller 역할을 겸해 Orca Worker 하나를 직접 조율할 수 있다. 실제 조사·구현·문서 작성·검증은 Orca 관리 Worker가 수행한다. 복수 프로젝트, 병렬 Worker, 장기 실행, 고위험·복잡한 조율은 Project·Goal별 Controller를 둔다(POLICY C의 project_coordinator 경로). 정책 설명·상태 조회처럼 실행 목표가 없는 요청에는 Controller·Run을 만들지 않는다.
 - Main 또는 Controller 중 하나만 각 Run의 소유자가 되며(run-create), 조율 명령은 해당 Run에 연결한다. 완료 알림·대기·정산·release는 [Orca Worker lifecycle rulebook](docs/orca-worker-lifecycle.md)을 따른다.
 
 - Main이 별도 Controller가 소유한 Run의 Orca 메일로 깨워지면 해당 Controller에 전달한다(Claude는 기존 하위 에이전트에 메시지 전달, 지원하지 않는 호스트는 같은 Run으로 Controller를 재시작). Main이 직접 소유한 Run의 메일은 Main이 확인한다.
@@ -102,16 +102,16 @@ POLICY B — 호스트에 중립적인 지휘와 실행
 - Orca에서 수행하는 업무에만 이 실행·모델 배정 정책을 적용한다. Orca 밖에서는 기존 전역·프로젝트 규칙을 유지한다.
 - Orca 컨텍스트를 확인할 수 없으면 소스 수정 전에 실행 방식을 확인한다. 환경 변수 하나나 CLI가 설치돼 있다는 이유만으로 Orca 업무라고 판정하지 않는다.
 
-POLICY C — 품질 우선 모델 라우팅 (정본: ai-agent-policy 저장소 policy/model-routing.json)
+POLICY C — 품질 우선 모델 라우팅 (규칙: ai-agent-policy 저장소 policy/model-rules.json, 모델 배정: 이 PC의 ~/.config/ai-agent-policy/model-policy/assignments.json)
 - 우선순위: 필수 고위험 전문 경로 → 프로젝트·사용자 명시 지정 → 단순 작업 조건 → Orca 작업 유형 → 복잡도 기본값. 이미 실행 중인 Main 모델은 시작 시 선택된 모델을 사용한다. 모델 배정에 맞춰 별도 역할이나 리뷰 게이트를 추가하지 않는다.
-- 새 Main은 `--role root_orchestrator`(Terra high → Sonnet high), Controller는 `--role project_coordinator`(Luna high → Terra high)를 후보로 사용한다. 사용자·프로젝트 지정을 보존한다. 상태 조회는 Orca 도구를 우선하고 요약이 필요하면 `log_summary`를 사용한다.
-- LEVEL 1 단순은 명확한 소범위·자동 검증 가능·저위험을 모두 충족할 때 Luna medium. LEVEL 2 일반 구현은 Luna high → Sonnet high, LEVEL 3 복잡 구현은 Sonnet high → Terra high. 세부 유형은 [Orca 역할별 라우팅](docs/orca-model-routing.md)을 따른다.
-- 기존 리뷰 단계는 구현자가 Codex이면 `code_review_codex`(Sonnet medium, 중요 시 `important_review_codex`), Claude이면 `code_review_claude`(Terra high → Luna high)를 선택한다. 기존 독립성·고위험 검증 조건을 적용한다.
-- LEVEL 4 고난도·고위험은 Opus high 또는 Sol high, LEVEL 5는 LEVEL 4에서 같은 문제를 두 번 실패한 경우에만 Fable high 또는 Astra high를 사용한다.
+- 새 Main은 `--role root_orchestrator`, Controller는 `--role project_coordinator`의 라우터 결과를 후보로 사용한다. 사용자·프로젝트 지정을 보존한다. 상태 조회는 Orca 도구를 우선하고 요약이 필요하면 `log_summary`를 사용한다.
+- LEVEL 1 단순은 명확한 소범위·자동 검증 가능·저위험을 모두 충족할 때만 쓴다. LEVEL 2는 일반 구현, LEVEL 3은 복잡 구현이며 모델과 추론 수준은 라우터 결과를 쓴다. 세부 유형은 [Orca 역할별 라우팅](docs/orca-model-routing.md)을 따른다.
+- 기존 리뷰 단계는 구현자가 Codex이면 `code_review_codex`(중요 시 `important_review_codex`), Claude이면 `code_review_claude`를 선택한다. 기존 독립성·고위험 검증 조건을 적용한다.
+- LEVEL 4는 고난도·고위험에, LEVEL 5는 LEVEL 4에서 같은 문제를 두 번 실패한 경우에만 사용한다.
 - Codex 모델 ID는 30일 이내의 지원 모델 cache에서 계열별로 해석한다. 명시 지정은 `--resolve-family <family> --effort <effort>`로 계열과 effort를 유지한다. `pinned_fallback`이면 캐시를 갱신한 뒤 세대와 접근을 확인한다. 요청 모델과 실행 모델·effort를 각각 확인한다.
 - 저장소 checkout이 있으면 `python3 -B -m ai_policy.routing --host orca --task-type <유형>`(또는 `--level`, `--failures`, `--failure-kind`, `--available`, `--resolved`) 결과의 `action`을 먼저 확인한다. `blocked_no_available_model`(종료 40)·`handoff_to_lead`(종료 41)는 Worker를 시작하지 않고 Main에 보고하며, 그 밖의 action이면 `orca_worker_args`를 worker-start에 사용한다. 결과 JSON을 선택 이유로 기록한다. 상위·최종 단계 모델은 `usage report` 추천이나 대체 모델로 선택하지 않는다. 명령을 쓸 수 없으면 위 표를 직접 적용한다.
-- 승격: 같은 Worker가 검증 실패·원인 미파악·복잡도 급증으로 2회 실패하면 원인을 분류하고 독립 분석이 필요하면 직전 구현 도구에 맞는 `diagnose_codex_failure` 또는 `diagnose_claude_failure`를 사용한다. 고난도 판단이 남으면 해당 단계 승격을 적용한다. 구조 위험·요구사항 모순·데이터 무결성 위험은 즉시 LEVEL 4. 환경·권한·외부 서비스·테스트 환경·모델 접근 오류는 승격하지 않고 같은 모델로 상태를 보존해 해결한다. LEVEL 4에서 다시 2회 실패하면 LEVEL 5(Fable/Astra)로 올리고, LEVEL 5도 2회 실패하면 자동 승격을 멈추고 Main에 넘긴다.
-- 승격 인계는 전체 대화가 아니라 목표, 관련 파일, 현재 구현 상태, 오류, 시도 내용, 실패 가설, 필요한 판단만 전달한다. 상위 모델은 분석·핵심 결정 위주로 쓰고 구현은 가능하면 Sonnet·Luna Worker가 이어받는다. 해결 뒤 후속 Worker는 원래 LEVEL의 기본 모델로 돌아간다.
+- 승격: 같은 Worker가 검증 실패·원인 미파악·복잡도 급증으로 2회 실패하면 원인을 분류하고 독립 분석이 필요하면 직전 구현 도구에 맞는 `diagnose_codex_failure` 또는 `diagnose_claude_failure`를 사용한다. 고난도 판단이 남으면 해당 단계 승격을 적용한다. 구조 위험·요구사항 모순·데이터 무결성 위험은 즉시 LEVEL 4. 환경·권한·외부 서비스·테스트 환경·모델 접근 오류는 승격하지 않고 같은 모델로 상태를 보존해 해결한다. LEVEL 4에서 다시 2회 실패하면 LEVEL 5로 올리고, LEVEL 5도 2회 실패하면 자동 승격을 멈추고 Main에 넘긴다.
+- 승격 인계는 전체 대화가 아니라 목표, 관련 파일, 현재 구현 상태, 오류, 시도 내용, 실패 가설, 필요한 판단만 전달한다. 상위 모델은 분석·핵심 결정 위주로 쓰고 구현은 가능하면 기본 레벨 Worker가 이어받는다. 해결 뒤 후속 Worker는 원래 LEVEL의 기본 모델로 돌아간다.
 - 사용 불가 모델은 설정의 대체 순서로 바꾸고 대체 사실을 기록한다. 대체 후보가 없으면 Worker를 시작하지 않고 작업 상태를 보존한 채 Main에 보고한다.
 - 토큰 절약: Worker에게 작업과 직접 관련된 파일·문서·설정만 전달하고, 이미 확보한 분석을 재사용하며, 같은 Goal의 Worker를 중복 생성하지 않는다. 나누는 비용이 더 크면 작업을 나누지 않는다. 끝난 Worker는 지원되는 방법으로 바로 정리하고 중간 보고는 짧게 한다. 동시 Worker는 3개, 동시 상위 모델 Worker는 1개 이하.
 - 서로 다른 모델의 effort 이름과 성능을 동일하게 취급하지 않는다.
@@ -149,7 +149,7 @@ POLICY E — 작업 권한·교체·완료
 - 모델 계열 교체 시 기존 워크트리와 변경을 보존하고 목표, diff, 테스트 결과, 시도·가설·남은 문제를 인계한다.
 - 기존 Worker의 종료·잔여 쓰기 상태가 불확실하면 새 쓰기 Worker로 교체하지 않는다. 교체와 Orca Dispatch 정산·release는 [Orca Worker lifecycle rulebook](docs/orca-worker-lifecycle.md)에 따라 확인한다.
 - 완료는 요구사항, 실제 검증 결과, 통합 동작, 담당 범위와 남은 위험으로 판단한다. 수신·시작·실행 중·검토 대기·완료·실패·미확인을 구분한다.
-- 인증·인가, 암호화, 파괴적 DB 작업, 운영 인프라와 데이터 손실 위험은 선택한 전문 실행자 Sol high 또는 Opus high의 분석·검토 및 정확한 대상·복구·무결성 확인을 먼저 거친다. Orca 업무에서는 전역 정책의 특정 계열 전문 모델 지정 대신 이 후보 선택 규칙을 적용한다. 양쪽 계열의 검토를 모두 의무화하지 않으며, 설계 위험이 크거나 실패 영향이 매우 크면 독립 전문가 검토를 추가한다. 상위 지침이 특정 모델·검토를 요구하면 그 제한을 따른다.
+- 인증·인가, 암호화, 파괴적 DB 작업, 운영 인프라와 데이터 손실 위험은 LEVEL 4 전문 실행자의 분석·검토 및 정확한 대상·복구·무결성 확인을 먼저 거친다. Orca 업무에서는 전역 정책의 특정 계열 전문 모델 지정 대신 이 후보 선택 규칙을 적용한다. 양쪽 계열의 검토를 모두 의무화하지 않으며, 설계 위험이 크거나 실패 영향이 매우 크면 독립 전문가 검토를 추가한다. 상위 지침이 특정 모델·검토를 요구하면 그 제한을 따른다.
 - 장시간 실행 프로세스와 로그(2026-11-04, 로컬 백엔드 bootRun 출력·Gradle 데몬 로그가 각각 70GB 넘게 쌓여 디스크가 96% 찬 사례): 서버·watch의 표준출력을 크기 제한 없는 파일에 통째로 받지 않고 크기 제한이 있는 앱 로그에 남기며 출력 파일은 크기를 주기적으로 확인한다. Gradle로 서버를 띄울 때(`bootRun` 등)는 `--no-daemon`을 붙인다(데몬 로그 `~/.gradle/daemon/<버전>/daemon-*.out.log`는 콘솔 출력을 크기 제한 없이 복사하고 서버를 멈춰도 지워지지 않으며 14일 뒤 정리된다). SQL 결과 전체를 찍는 로그(log4jdbc `jdbc.resultsettable` 등)는 켜지 않거나 필요할 때만 잠깐 켜고 크기 제한이 있는 파일에만 남기며 콘솔에는 info 이상만 보낸다. 로그에는 업무 데이터·개인정보가 들어갈 수 있으므로 작업이 끝나면 직접 띄운 서버를 멈추고 임시 로그를 정리하며 남겨야 하면 로컬 작업 기록 폴더에만 둔다. 작업 완료·보고 시 직접 띄운 백그라운드 프로세스와 그 로그 크기를 함께 보고한다. Worker 시작 문맥에도 이 규칙을 전달한다.
 - 기존 프로젝트의 Human Gate를 보존한다. 설치 요청이 운영 실행·배포·통합 브랜치 병합·워크트리 삭제의 포괄 승인은 아니다.
 
@@ -203,9 +203,9 @@ FINAL REPORT
 공통 workspace
 └── 대상 저장소
     └── dev
-        ├── task-a  → Codex / Luna (LEVEL 1)
-        ├── task-b  → Claude Code / Sonnet (LEVEL 2·3)
-        └── task-c  → Opus 또는 Sol (승격·고위험만)
+        ├── task-a  → Codex (LEVEL 1)
+        ├── task-b  → Claude Code (LEVEL 2·3)
+        └── task-c  → LEVEL 4 모델 (승격·고위험만)
 ```
 
 작업자의 도구는 지휘자의 도구와 달라도 됩니다. 모델 선택과 Git 기준, Orca 부모 관계, 실제 실행 호스트는 각각 검증합니다. 이 지시서를 다시 실행할 때는 설치 버전과 변경 diff를 확인하고 프로젝트 보정 내용을 유지하세요.

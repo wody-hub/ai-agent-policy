@@ -15,6 +15,7 @@ import stat
 
 from .bundle import PolicyError, digest, encode
 from .paseo import _private_dir, _read_nofollow, _sync_dir
+from . import routing
 
 SOURCE_DIR=Path(__file__).resolve().parent.parent/'policy'/'global'
 MAX_BYTES=8*1024*1024
@@ -41,6 +42,41 @@ def load_config(source_dir=None):
     except (OSError, ValueError): raise PolicyError('blocks_config_invalid')
     return cfg
 
+# ---- this machine's models ----
+PLACEHOLDER=re.compile(r'\{\{([a-z0-9]+)\}\}')
+SEAL=re.compile(r'<!-- rendered-body-sha256: ([0-9a-f]{64}) -->')
+
+def _label(entry): return ' '.join(x for x in (entry[0].capitalize(), entry[1]) if x)
+
+def model_names(host, config):
+    """What the {{...}} places of a core source become for one host."""
+    if host not in config['hosts']: raise PolicyError('host_not_assigned')
+    levels=[config['levels'].get(str(n), config['levels']['4'])[host] for n in (1, 2, 3, 4, 5)]
+    if any(not re.fullmatch(r'[a-z0-9][a-z0-9-]*', e[0]) for e in levels+[r[host] for r in config['roles'].values()]): raise PolicyError('model_alias_invalid')
+    out={'level%d'%(i+1):_label(e) for i, e in enumerate(levels)}
+    path=[]
+    for i, e in enumerate(levels):
+        if i and e==levels[i-1]: continue
+        path.append(e[1] if i and e[0]==levels[i-1][0] and e[1] else _label(e))
+    out.update(main=_label(config['roles']['root_orchestrator'][host]), lookup=_label(config['roles']['lookup'][host]), default=levels[1][0].capitalize(), path=' → '.join(path))
+    return out
+
+def fill(text, host, cfg):
+    """A source without places is returned as it is. A filled one ends with a seal of its own text: the block differs per machine, so the
+    seal, not a list of released hashes, is what tells an untouched earlier render from a hand-edited one."""
+    if not PLACEHOLDER.search(text): return text
+    names=model_names(host, cfg.get('routing') or routing.load_config())
+    def put(m):
+        if m.group(1) not in names: raise PolicyError('source_placeholder_unknown')
+        return names[m.group(1)]
+    body=PLACEHOLDER.sub(put, text).rstrip('\n')
+    return body+'\n\n<!-- rendered-body-sha256: %s -->\n'%digest(body.encode('utf-8'))
+
+def sealed(region_text):
+    lines=region_text.split('\n')
+    m=SEAL.fullmatch(lines[-3]) if len(lines)>5 else None   # ..., seal, end marker, ''
+    return bool(m) and digest('\n'.join(lines[1:-4]).encode('utf-8'))==m.group(1)
+
 def render_block(marker, version, body):
     return '<!-- %s:start version=%s -->\n%s\n<!-- %s:end -->\n'%(marker, version, body.rstrip('\n'), marker)
 
@@ -65,7 +101,7 @@ def render_blocks(host, cfg=None, selected=None):
     out=[]
     for name in (selected if selected is not None else selected_blocks(host, cfg)):
         c=cfg[name]; src=c['sources'][host] if 'sources' in c else c['source']
-        out.append((name, render_block(marker_of(cfg, name, host), c['version'], _source_text(src))))
+        out.append((name, render_block(marker_of(cfg, name, host), c['version'], fill(_source_text(src), host, cfg))))
     return out
 
 def render(host, cfg=None, selected=None):
@@ -146,11 +182,11 @@ def _version_key(v):
 
 def block_status(name, host, cfg, region_text, found_version, rendered_text):
     """current: the exact current render. newer: the target block's version is newer than this tool's (applying would downgrade it).
-    known: text of an earlier release pinned in blocks.json. unrecognized: anything else (hand-edited, or an unknown/older unpinned text)."""
+    known: text of an earlier release pinned in blocks.json, or an unedited earlier render for this machine. unrecognized: anything else (hand-edited, or an unknown/older unpinned text)."""
     if region_text==rendered_text: return 'current'
     found=_version_key(found_version); now=_version_key(cfg[name]['version'])
     if found is not None and now is not None and found>now: return 'newer'
-    if digest(_e(region_text)) in cfg[name].get('known_sha256', {}).get(host, []): return 'known'
+    if digest(_e(region_text)) in cfg[name].get('known_sha256', {}).get(host, []) or (found is not None and sealed(region_text)): return 'known'
     return 'unrecognized'
 
 def _outside(text, spans, collapse=False):
@@ -213,9 +249,23 @@ def run_check(a):
             'blocks':blocks, 'legacy':legacy, 'target_sha256':digest(raw)}, (0 if up else 1)
 
 # ---- sync plan ----------------------------------------------------------------------------------------------------------------------------
-def plan_sync(raw, target, host, cfg, *, selected=None, overwrite_unrecognized=False):
+def _plan_insert(raw, text, target, host, cfg, selected):
+    """First installation: append the blocks to a file that has none; everything already there stays byte for byte."""
+    rendered=render_blocks(host, cfg, selected)
+    gap='' if not text or text.endswith('\n\n') else '\n' if text.endswith('\n') else '\n\n'
+    new_text=text+gap+'\n'.join(t for _, t in rendered); new_raw=_e(new_text)
+    regions=scan(new_text, host, cfg)
+    if classify(regions, selected)!='current' or not new_raw.startswith(raw): raise PolicyError('outside_modified')
+    blocks=[{'name':n, 'marker':marker_of(cfg, n, host), 'version':cfg[n]['version'], 'action':'add', 'status':'absent', 'lines':t.count('\n')} for n, t in rendered]
+    body={'schema':1, 'operation':'sync', 'host':host, 'target':os.path.abspath(target), 'selected_blocks':selected, 'state':'none', 'blocks':blocks, 'changes':len(blocks),
+          'diff':_line_counts(text, new_text), 'file_before_sha256':digest(raw), 'file_after_sha256':digest(new_raw)}
+    return {'body':body, 'plan_sha256':digest(encode(body)), 'new_raw':new_raw, 'new_text':new_text, 'rendered':rendered, 'cfg':cfg, 'host':host, 'selected':selected,
+            'outside':_outside(new_text, [(s, e) for _, s, e, _ in regions]), 'collapse':False}
+
+def plan_sync(raw, target, host, cfg, *, selected=None, overwrite_unrecognized=False, insert=False):
     selected=list(selected) if selected is not None else selected_blocks(host, cfg)
     text, regions, state, cfg=analyze(raw, host, cfg, selected)
+    if state=='none' and insert: return _plan_insert(raw, text, target, host, cfg, selected)
     if state=='none': raise PolicyError('no_managed_block')
     if state=='partial': raise PolicyError('partial_install')
     rendered=render_blocks(host, cfg, selected)
@@ -344,7 +394,7 @@ def _verify_written(path, plan):
 def run_sync(a):
     cfg=load_config()
     raw=_read_target(a.target)
-    plan=plan_sync(raw, a.target, a.host, cfg, selected=selected_blocks(a.host, cfg, a.with_orca), overwrite_unrecognized=a.overwrite_unrecognized)
+    plan=plan_sync(raw, a.target, a.host, cfg, selected=selected_blocks(a.host, cfg, a.with_orca), overwrite_unrecognized=a.overwrite_unrecognized, insert=a.insert)
     _verify_hash(a.plan_sha256, plan['plan_sha256'])
     body=plan['body']
     if a.plan_sha256 is None: return _result(body, plan['plan_sha256'], False, dry_run=True), 0
@@ -421,6 +471,7 @@ def main(argv=None):
     s.add_argument('--host', required=True, choices=HOSTS); s.add_argument('--target', required=True, type=Path)
     s.add_argument('--with-orca', action='store_true', help='manage the orca block too (default set: core + paseo)')
     s.add_argument('--state-dir', type=Path, default=None, help='backups (default ${XDG_STATE_HOME:-~/.local/state}/ai-policy/global-blocks/<sha256(abs target path)[:8]>)')
+    s.add_argument('--insert', action='store_true', help='first installation: append the blocks to a file that has none')
     s.add_argument('--overwrite-unrecognized', action='store_true', help='replace a legacy block whose text is not a known release')
     s.add_argument('--plan-sha256', help='apply the plan whose hash a dry run printed; recomputed and refused on any difference')
     t=sub.add_parser('restore', help='Replace the target with a backup from <state-dir>/backups/. Dry run unless --plan-sha256 is given')

@@ -14,7 +14,7 @@
     }
   },
   "core": {
-    "version": "1.5.5",
+    "version": "2.0.0",
     "sources": {
       "claude": "core.claude.md",
       "codex": "core.codex.md"
@@ -43,15 +43,17 @@
     }
   },
   "orca": {
-    "version": "1.4.0",
+    "version": "1.4.1",
     "marker": "ai-agent-policy:orca-policy",
     "source": "orca.md",
     "known_sha256": {
       "claude": [
-        "1a408ab5903f7cc566361ef47af786296f8a5f3e4bab9232aae1da308583a162"
+        "1a408ab5903f7cc566361ef47af786296f8a5f3e4bab9232aae1da308583a162",
+        "79799c25e073326903452e7da75af087df23ad62b1c0b52aa885f999c474372b"
       ],
       "codex": [
-        "1a408ab5903f7cc566361ef47af786296f8a5f3e4bab9232aae1da308583a162"
+        "1a408ab5903f7cc566361ef47af786296f8a5f3e4bab9232aae1da308583a162",
+        "79799c25e073326903452e7da75af087df23ad62b1c0b52aa885f999c474372b"
       ]
     }
   },

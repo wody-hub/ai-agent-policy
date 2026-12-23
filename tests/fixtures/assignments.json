@@ -1,0 +1,203 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "date": "2026-01-01",
+      "change": "Sample assignments for tests. Not a recommendation and never installed."
+    }
+  ],
+  "models": {
+    "luna": {
+      "tool": "codex",
+      "agent": "codex",
+      "id": "gpt-6-luna",
+      "codex_family": "luna",
+      "tier": "economy",
+      "efforts": ["low", "medium", "high", "xhigh", "max"],
+      "enabled": true
+    },
+    "terra": {
+      "tool": "codex",
+      "agent": "codex",
+      "id": "gpt-6.1-terra",
+      "codex_family": "terra",
+      "tier": "standard",
+      "efforts": ["low", "medium", "high", "xhigh", "max"],
+      "enabled": true
+    },
+    "sonnet": {
+      "tool": "claude",
+      "agent": "claude",
+      "id": "claude-sonnet-5-6",
+      "claude_family": "sonnet",
+      "tier": "standard",
+      "efforts": ["low", "medium", "high", "xhigh", "max"],
+      "enabled": true
+    },
+    "haiku": {
+      "tool": "claude",
+      "agent": "claude",
+      "id": "claude-haiku-5-5",
+      "claude_family": "haiku",
+      "tier": "economy",
+      "efforts": ["low", "medium", "high", "xhigh", "max"],
+      "enabled": true,
+      "lookup_only": true
+    },
+    "opus": {
+      "tool": "claude",
+      "agent": "claude",
+      "id": "claude-opus-5-6",
+      "claude_family": "opus",
+      "tier": "premium",
+      "efforts": ["low", "medium", "high", "xhigh", "max"],
+      "enabled": true
+    },
+    "sol": {
+      "tool": "codex",
+      "agent": "codex",
+      "id": "gpt-6.2-sol",
+      "codex_family": "sol",
+      "tier": "premium",
+      "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"],
+      "enabled": true
+    },
+    "astra": {
+      "tool": "codex",
+      "agent": "codex",
+      "id": "gpt-6.3-astra",
+      "codex_family": "astra",
+      "tier": "exceptional",
+      "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"],
+      "enabled": true
+    },
+    "fable": {
+      "tool": "claude",
+      "agent": "claude",
+      "id": "claude-fable-5-2",
+      "claude_family": "fable",
+      "tier": "exceptional",
+      "efforts": ["low", "medium", "high", "xhigh", "max"],
+      "enabled": true,
+      "access_verified_on": "2026-11-06"
+    }
+  },
+  "codex_model_families": {"luna": "gpt-6-luna", "sol": "gpt-6.2-sol", "astra": "gpt-6.3-astra", "terra": "gpt-6.1-terra"},
+  "task_routes": {
+    "requirements": [["sonnet", "high"], ["terra", "high"]],
+    "decomposition": [["terra", "high"], ["sonnet", "high"]],
+    "architecture": [["terra", "high"], ["luna", "high"]],
+    "task_coordination": [["luna", "medium"]],
+    "simple_edit": [["luna", "medium"]],
+    "feature": [["luna", "high"], ["sonnet", "high"]],
+    "multi_module": [["sonnet", "high"], ["terra", "high"]],
+    "refactor_design": [["terra", "high"], ["luna", "high"]],
+    "refactor_implementation": [["sonnet", "high"], ["terra", "high"]],
+    "frontend": [["luna", "high"], ["sonnet", "high"]],
+    "frontend_complex": [["sonnet", "high"], ["terra", "high"]],
+    "api": [["luna", "high"], ["terra", "high"]],
+    "db_design": [["terra", "high"], ["sonnet", "high"]],
+    "bugfix": [["luna", "high"], ["sonnet", "high"]],
+    "diagnose_codex_failure": [["sonnet", "high"]],
+    "diagnose_claude_failure": [["luna", "high"]],
+    "test_design": [["sonnet", "high"], ["terra", "high"]],
+    "test_implementation": [["luna", "high"], ["sonnet", "high"]],
+    "code_review_codex": [["sonnet", "medium"]],
+    "important_review_codex": [["sonnet", "high"]],
+    "code_review_claude": [["terra", "high"], ["luna", "high"]],
+    "review": [["sonnet", "medium"], ["luna", "high"]],
+    "security_review": [["sonnet", "high"], ["luna", "high"]],
+    "release_validation": [["luna", "high"], ["terra", "high"]],
+    "docs": [["luna", "medium"], ["sonnet", "medium"]],
+    "log_summary": [["luna", "low"]]
+  },
+  "fallbacks": {
+    "luna": ["sonnet"],
+    "sonnet": ["luna"],
+    "haiku": ["luna", "sonnet"],
+    "opus": ["sol"],
+    "sol": ["opus"],
+    "astra": ["fable"],
+    "fable": ["astra"]
+  },
+  "pricing_usd_per_million_tokens": {"source": null, "models": {}},
+  "hosts": {"orca": ["claude", "codex"], "claude": ["claude"], "codex": ["codex"], "paseo": ["claude", "codex"]},
+  "roles": {
+    "root_orchestrator": {
+      "orca": ["terra", "high"],
+      "orca_alternatives": [["sonnet", "high"]],
+      "paseo": ["sonnet", "high"],
+      "paseo_alternatives": [],
+      "claude": ["sonnet", "medium"],
+      "codex": ["luna", "high"]
+    },
+    "project_coordinator": {
+      "orca": ["luna", "high"],
+      "orca_alternatives": [["terra", "high"]],
+      "paseo": ["sonnet", "high"],
+      "paseo_alternatives": [],
+      "claude": ["sonnet", "medium"],
+      "codex": ["luna", "high"]
+    },
+    "lookup": {"orca": ["luna", "medium"], "paseo": ["luna", "medium"], "claude": ["haiku", null], "codex": ["luna", "medium"]}
+  },
+  "levels": {
+    "1": {"orca": ["luna", "medium"], "paseo": ["luna", "medium"], "claude": ["sonnet", "low"], "codex": ["luna", "medium"]},
+    "2": {
+      "orca": ["luna", "high"],
+      "orca_alternatives": [["sonnet", "high"]],
+      "paseo": ["luna", "high"],
+      "paseo_alternatives": [["sonnet", "high"]],
+      "claude": ["sonnet", "medium"],
+      "codex": ["luna", "high"],
+      "lateral": {"orca": ["terra", "high"], "codex": ["terra", "high"], "paseo": ["terra", "high"]}
+    },
+    "3": {
+      "orca": ["sonnet", "high"],
+      "orca_alternatives": [["terra", "high"]],
+      "paseo": ["sonnet", "high"],
+      "paseo_alternatives": [["terra", "high"]],
+      "claude": ["sonnet", "high"],
+      "codex": ["luna", "xhigh"]
+    },
+    "4": {
+      "orca": ["opus", "high"],
+      "claude": ["opus", "high"],
+      "codex": ["sol", "high"],
+      "orca_alternatives": [["sol", "high"]],
+      "paseo": ["opus", "high"],
+      "paseo_alternatives": [["sol", "high"]]
+    },
+    "5": {
+      "orca": ["fable", "high"],
+      "claude": ["fable", "high"],
+      "codex": ["astra", "high"],
+      "orca_alternatives": [["astra", "high"]],
+      "paseo": ["fable", "high"],
+      "paseo_alternatives": [["astra", "high"]]
+    }
+  },
+  "paseo_profiles": {
+    "review-codex-work": {"expect": ["sonnet", "medium"]},
+    "review-claude-work": {"expect": ["terra", "high"]},
+    "scout": {
+      "expect": ["haiku", null],
+      "mode_id": "plan",
+      "provisional": true,
+      "description": "Provisional, unmeasured: read-only file/symbol scouting on Haiku (plan mode). Effort not set."
+    },
+    "ui-verify": {
+      "expect": ["terra", "high"],
+      "provisional": true,
+      "description": "Provisional, unmeasured: UI verification on Terra high."
+    },
+    "l5-alt-astra": {
+      "level": 5,
+      "expect": ["astra", "high"],
+      "provisional": true,
+      "description": "Provisional, unmeasured: LEVEL 5 alternate (Astra) used when the failed LEVEL 4 family was Claude. Same last-resort rules as l5-last-resort."
+    }
+  }
+}

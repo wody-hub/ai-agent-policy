@@ -1,19 +1,20 @@
 """model-policy-update command line.
 
-With no action: scan this machine, check how fresh the research is, compare and write the report. It never changes the policy;
---apply needs a plan hash from --dry-run."""
+With no action: scan this machine, check how fresh the research is, then propose the first assignments or compare the current ones and
+write the report. It never changes an assignment; --apply needs a plan hash from --dry-run."""
 import argparse
 import json
-import os
 from pathlib import Path
 import sys
 
+from .. import assignments
 from ..bundle import PolicyError
 from ..catalogs import load_claude_catalog, load_pins, read_json
-from ..routing import load_codex_model_catalog, load_config
+from ..routing import check_config, load_codex_model_catalog, load_config
 from . import apply as apply_mod
 from . import compare as compare_mod
 from . import discover as discover_mod
+from . import initial as initial_mod
 from . import report as report_mod
 from . import research as research_mod
 from .store import Store, iso
@@ -29,21 +30,6 @@ def skill_dir(explicit=None):
             if (candidate/'config'/'evaluation.json').is_file(): return candidate
     raise PolicyError('skill_config_not_found')
 
-def manifest_path(home=None):
-    return (Path(home) if home is not None else Path.home())/'.config'/'ai-agent-policy'/'skills'/SKILL/'installation.json'
-
-def find_repo(explicit=None, home=None):
-    """--repo, then AI_AGENT_POLICY_REPO, then the installation record, then the current directory's parents."""
-    recorded=read_json(manifest_path(home))
-    for source, value in (('argument', explicit), ('environment', os.environ.get('AI_AGENT_POLICY_REPO')),
-                          ('installation', recorded.get('policy_repo') if isinstance(recorded, dict) else None)):
-        if not value: continue
-        if (Path(value)/apply_mod.POLICY).is_file(): return Path(value).resolve()
-        if source in ('argument', 'environment'): raise PolicyError('policy_repo_invalid')
-    for p in (Path.cwd(), *Path.cwd().parents):
-        if (p/apply_mod.POLICY).is_file(): return p
-    raise PolicyError('policy_repo_not_found: pass --repo')
-
 def _config_file(root, name):
     data=read_json(root/'config'/name)
     if not isinstance(data, dict) or data.get('schema')!=1: raise PolicyError('skill_config_invalid: '+name)
@@ -54,7 +40,9 @@ def parser():
     action=p.add_mutually_exclusive_group()
     action.add_argument('--scan', action='store_true', help='find installed agents, versions, sign-in state and models')
     action.add_argument('--research', action='store_true', help='show what research is stale; with --merge add collected files')
-    action.add_argument('--compare', action='store_true', help='compare stored research with the current policy')
+    action.add_argument('--compare', action='store_true', help='compare stored research with the current assignments')
+    action.add_argument('--init', action='store_true', help='propose a complete set of assignments from what this machine offers')
+    action.add_argument('--import', dest='import_file', metavar='FILE', help='propose the assignments of an older policy that kept rules and models in one file')
     action.add_argument('--apply', action='store_true', help='apply a proposal; needs --plan-sha256 from --dry-run')
     action.add_argument('--rollback', action='store_true', help='undo the latest applied change')
     action.add_argument('--history', action='store_true', help='list applied changes')
@@ -70,7 +58,7 @@ def parser():
     p.add_argument('--effort')
     p.add_argument('--approve-token-use', action='store_true')
     p.add_argument('--include-paid', action='store_true'); p.add_argument('--budget-usd', type=float)
-    p.add_argument('--repo', help='ai-agent-policy checkout that holds the policy')
+    p.add_argument('--no-guidance', action='store_true', help='install the assignments only; leave the global instruction files alone')
     p.add_argument('--home', help=argparse.SUPPRESS)
     p.add_argument('--state-dir')
     p.add_argument('--skill-dir')
@@ -110,8 +98,37 @@ class Session:
         self.store.save_run('research', merged)
         return merged, differences
 
-    def compare(self, repo, discovery, scan_changes):
-        config=load_config(apply_mod.policy_path(repo))
+    def path(self): return assignments.assignments_path(self.a.home)
+
+    def save_proposal(self, **value):
+        path=self.path()
+        value.update(schema=1, base_sha256=apply_mod.sha(path.read_bytes()) if path.exists() else None)
+        return str(self.store.write_json('proposals/latest.json', value))
+
+    def initial(self, discovery):
+        """A whole set of assignments. Without prices there is nothing to order the models by, so research comes first."""
+        status=research_mod.status(self.research())
+        try: found=initial_mod.propose(discovery, self.research() or research_mod.empty(), _config_file(self.skill, 'evaluation.json'))
+        except PolicyError as e:
+            if not str(e).startswith('research_needed'): raise
+            return {'first_installation':not self.path().exists(), 'proposal':None, 'needs':str(e), 'research':status,
+                    'method':str(self.skill/'references'/'research-methodology.md'), 'next':'collect official prices and benchmarks, run --research --merge <files>, then --init'}
+        config=check_config(assignments.merge(assignments.load_rules(), found['assignments']))
+        saved=self.save_proposal(assignments=found['assignments'], reason='First assignments for this machine.')
+        return {'first_installation':not self.path().exists(), 'proposal':saved, 'assignments':apply_mod.table(config), 'basis':found['basis'],
+                'left_out_without_price':found['left_out'], 'research':status, 'next':'show the table, then --dry-run; apply only after the user approves'}
+
+    def import_policy(self, name):
+        try: data=assignments.read(name)
+        except FileNotFoundError: raise PolicyError('import_file_missing')
+        if not assignments.is_complete(data): raise PolicyError('import_not_a_single_file_policy')
+        config=check_config(data)
+        local=assignments.split(config, assignments.load_rules())
+        saved=self.save_proposal(assignments=local, reason='Imported from an earlier single-file policy.')
+        return {'proposal':saved, 'version':local['version'], 'assignments':apply_mod.table(config), 'next':'--dry-run, then --apply after the user approves'}
+
+    def compare(self, discovery, scan_changes):
+        config=load_config(self.path())
         evaluation=_config_file(self.skill, 'evaluation.json')
         research=self.research() or research_mod.empty()
         pins, pins_error=load_pins(home=self.a.home)
@@ -129,10 +146,7 @@ class Session:
         self.store.write('reports/%s.md'%iso().replace(':', '').replace('-', ''), text)
         proposal_path=None
         if ops:
-            proposal={'schema':1, 'base_sha256':apply_mod.sha(apply_mod.policy_path(repo).read_bytes()),
-                      'reason':'model-policy-update comparison, research of %s: %d assignment change(s).'%(status['last_researched'], len(ops)),
-                      'operations':ops}
-            proposal_path=self.store.write_json('proposals/latest.json', proposal)
+            proposal_path=self.save_proposal(reason='model-policy-update comparison, research of %s: %d assignment change(s).'%(status['last_researched'], len(ops)), operations=ops)
         else:
             stale=self.store.root/'proposals'/'latest.json'
             if stale.is_file(): stale.unlink()
@@ -182,24 +196,22 @@ def run(argv=None, env=None):
     if a.history:
         return {'history':[{k:m.get(k) for k in ('entry', 'status', 'at', 'version')} for m in apply_mod.history(s.store)]}
     if a.rollback:
-        return apply_mod.rollback(find_repo(a.repo, a.home), s.store, entry=a.entry, dry_run=a.dry_run)
-    if a.apply or (a.dry_run and not a.compare):
-        repo=find_repo(a.repo, a.home)
+        return apply_mod.rollback(s.store, entry=a.entry, dry_run=a.dry_run, home=a.home)
+    if a.import_file: return s.import_policy(a.import_file)
+    if a.apply or (a.dry_run and not (a.compare or a.init)):
         discovery=s.latest_discovery()
         if a.apply and not a.dry_run:
             if not a.plan_sha256: raise PolicyError('plan_sha256_required: run --dry-run and get the user\'s approval first')
-            result=apply_mod.apply(repo, s.proposal(), a.plan_sha256, s.store, discovery=discovery, research=s.research())
-            result['next']=['python3 -B -m ai_policy.paseo check   # then sync --dry-run if profiles differ', 'commit the policy change in the repository']
+            result=apply_mod.apply(s.proposal(), a.plan_sha256, s.store, discovery=discovery, research=s.research(), home=a.home, guidance=not a.no_guidance)
+            result['next']=['open a new session: running ones keep the old guidance', 'python3 -B -m ai_policy.paseo check   # in the repository, when Paseo is used']
             return result
-        plan=apply_mod.build_plan(repo, s.proposal(), discovery)[0]
-        return plan
+        return apply_mod.build_plan(s.proposal(), discovery, home=a.home, guidance=not a.no_guidance)[0]
     # default and --compare
-    repo=find_repo(a.repo, a.home)
     if a.compare:
         discovery, changes=s.latest_discovery(), []
     else:
         discovery, changes=s.scan()
-    result=s.compare(repo, discovery, changes)
+    result=s.initial(discovery) if a.init or not (a.compare or s.path().exists()) else s.compare(discovery, changes)
     if not a.compare: result['scan']=_summary(discovery, changes)
     result['applied']=False
     return result

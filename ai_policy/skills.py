@@ -4,7 +4,8 @@
     python3 -B -m ai_policy.skills install --plan-sha256 <value from the dry run>
 
 The skill is copied, with the code it needs, so it keeps working if this checkout moves. Only files recorded as installed here are
-ever changed or removed; anything edited by the user is left alone. Installing never touches the routing policy or agent settings."""
+ever changed or removed; anything edited by the user is left alone. Installing changes no model assignment and no global instruction file:
+the skill proposes those on its first run and installs them after approval."""
 import argparse
 from datetime import datetime, timezone
 import hashlib
@@ -19,7 +20,8 @@ from .bundle import PolicyError
 from .catalogs import read_json, state_dir
 
 SKILL='model-policy-update'
-LIBRARY=('__init__.py', 'bundle.py', 'catalogs.py', 'paseo.py', 'routing.py')
+LIBRARY=('__init__.py', 'assignments.py', 'bundle.py', 'catalogs.py', 'globalblocks.py', 'paseo.py', 'routing.py')
+RULES=('model-rules.json', 'global/blocks.json', 'global/core.claude.md', 'global/core.codex.md', 'global/orca.md', 'global/paseo.md')
 # Claude Code reads its own folder. Codex, Gemini CLI and Antigravity all read the shared ~/.agents/skills.
 AGENTS={'claude':('claude', '.claude'), 'codex':('shared', '.codex'), 'gemini':('shared', '.gemini'), 'antigravity':('shared', '.gemini')}
 REPO_ROOT=Path(__file__).resolve().parent.parent
@@ -58,11 +60,12 @@ def source_files(root=REPO_ROOT):
             out[p.relative_to(skill).as_posix()]=p.read_bytes()
     package=Path(root)/'ai_policy'
     for name in LIBRARY: out['scripts/lib/ai_policy/'+name]=(package/name).read_bytes()
+    for name in RULES: out['scripts/lib/policy/'+name]=(Path(root)/'policy'/name).read_bytes()
     for p in sorted((package/'model_policy').glob('*.py')): out['scripts/lib/ai_policy/model_policy/'+p.name]=p.read_bytes()
     return out
 
 def policy_checkout(root=REPO_ROOT):
-    """The checkout the installed skill should edit. A linked git worktree is temporary, so its main checkout is recorded instead."""
+    """The checkout the skill was installed from. A linked git worktree is temporary, so its main checkout is recorded instead."""
     root=Path(root)
     git=root/'.git'
     if git.is_file():
@@ -222,7 +225,6 @@ def main(argv=None):
     p.add_argument('--dry-run', action='store_true')
     p.add_argument('--plan-sha256')
     p.add_argument('--overwrite', action='store_true', help='replace locally edited skill files (a backup is kept)')
-    p.add_argument('--policy-repo', help='checkout whose policy the skill compares and applies (default: this checkout, or its main one)')
     p.add_argument('--home', help=argparse.SUPPRESS)
     a=p.parse_args(argv)
     command='install' if a.command=='update' else a.command
@@ -230,10 +232,8 @@ def main(argv=None):
         targets=sorted(load_manifest(a.home)['targets']) if command=='remove' and a.agents=='auto' else select_targets(a.agents, a.home)
         if command=='check': out=check(targets, a.home)
         else:
-            repo=Path(a.policy_repo).resolve() if a.policy_repo else None
-            if repo is not None and not (repo/'policy'/'model-routing.json').is_file(): raise PolicyError('policy_repo_invalid')
-            if a.dry_run or not a.plan_sha256: out=dict(plan(command, targets, a.home, repo=repo, overwrite=a.overwrite)[0], applied=False)
-            else: out=execute(command, targets, a.plan_sha256, a.home, repo=repo, overwrite=a.overwrite)
+            if a.dry_run or not a.plan_sha256: out=dict(plan(command, targets, a.home, overwrite=a.overwrite)[0], applied=False)
+            else: out=execute(command, targets, a.plan_sha256, a.home, overwrite=a.overwrite)
     except (PolicyError, OSError) as e:
         print(json.dumps({'error':str(e)}), file=sys.stderr)
         return 2

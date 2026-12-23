@@ -239,7 +239,7 @@ class RoutingTests(unittest.TestCase):
         x=r(host='orca', task_type='docs', level=3); self.assertEqual(x['level'], 3); self.assertIn('explicit_level_overrides_task_type', x['reasons'])
 
     def test_config_validation(self):
-        base=json.loads(routing.DEFAULT_CONFIG.read_text())
+        base=routing.load_config()
         def bad(mut):
             c=json.loads(json.dumps(base)); mut(c)
             with tempfile.TemporaryDirectory() as d:
@@ -483,7 +483,7 @@ class CrossFamilyReviewTests(unittest.TestCase):
 
     def test_cross_family_and_write_block_types_are_kept_in_sync(self):
         self.assertEqual(set(C['cross_family_review']['task_types']), set(C['review_mode']['task_types']))
-        base=json.loads(routing.DEFAULT_CONFIG.read_text())
+        base=routing.load_config()
         def bad(mut):
             c=json.loads(json.dumps(base)); mut(c)
             with tempfile.TemporaryDirectory() as d:

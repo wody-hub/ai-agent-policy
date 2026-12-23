@@ -1,7 +1,7 @@
-"""Apply approved changes to the canonical routing policy, and roll them back.
+"""Install approved assignments on this machine, and roll them back.
 
-A change is applied only with the plan hash shown by the dry run. Only model selection and assignment can change. The file keeps its hand
-formatting: just the changed values are rewritten. Anything that changed in between stops the write."""
+A change is written only with the plan hash shown by the dry run. One plan covers the assignment file and the managed blocks in the global
+instruction files, so both always describe the same models. Anything that changed in between stops the write. The repository is never edited."""
 import copy
 from datetime import datetime
 import difflib
@@ -11,87 +11,16 @@ import os
 from pathlib import Path
 import re
 import secrets
-import tempfile
 
+from .. import assignments
 from ..bundle import PolicyError
-from ..routing import load_config, route
-from .store import iso, stamp
+from ..routing import check_config, load_config, route
+from . import guidance as guidance_mod
+from .store import iso, precise
 
-POLICY='policy/model-routing.json'
 ALLOWED=('models', 'codex_model_families', 'roles', 'levels', 'task_routes', 'fallbacks', 'paseo_profiles', 'version', 'changelog')
 
 def sha(data): return hashlib.sha256(data).hexdigest()
-
-def policy_path(repo): return Path(repo)/POLICY
-
-# -- format preserving JSON edit -------------------------------------------------
-
-_decoder=json.JSONDecoder()
-
-def _skip(text, i):
-    while text[i] in ' \t\r\n': i+=1
-    return i
-
-def _members(text, start):
-    """{key: (value start, value end)} of the object at start, and the position of its closing brace."""
-    i=_skip(text, start)
-    if text[i]!='{': raise PolicyError('edit_path_not_object')
-    i=_skip(text, i+1); out={}
-    while text[i]!='}':
-        key, i=_decoder.raw_decode(text, i)
-        i=_skip(text, i)
-        if text[i]!=':': raise PolicyError('edit_parse_failed')
-        value=_skip(text, i+1)
-        _, i=_decoder.raw_decode(text, value)
-        out[key]=(value, i)
-        i=_skip(text, i)
-        if text[i]==',': i=_skip(text, i+1)
-    return out, i
-
-def _span(text, path):
-    start=_skip(text, 0)
-    for key in path:
-        members, _=_members(text, start)
-        start=members[key][0]
-    return start
-
-def _dump(value): return json.dumps(value, ensure_ascii=False)
-
-def _rewrite(text, path, old, new):
-    """Replace the smallest changed values under path; unchanged text stays byte for byte."""
-    if old==new: return text
-    if isinstance(old, dict) and isinstance(new, dict) and set(old)<=set(new):
-        for key in old: text=_rewrite(text, path+[key], old[key], new[key])
-        for key in [k for k in new if k not in old]:
-            members, close=_members(text, _span(text, path))
-            end=max((e for _, e in members.values()), default=None)
-            addition='%s: %s'%(_dump(key), _dump(new[key]))
-            if end is None: text=text[:close]+addition+text[close:]
-            else:
-                start=_span(text, path)
-                if '\n' in text[start:close]:
-                    first=min(v for v, _ in members.values())
-                    line=text.rfind('\n', 0, first)+1
-                    joiner=',\n'+re.match(r'[ \t]*', text[line:]).group(0)
-                else: joiner=', '
-                text=text[:end]+joiner+addition+text[end:]
-        return text
-    start=_span(text, path)
-    _, end=_decoder.raw_decode(text, start)
-    return text[:start]+_dump(new)+text[end:]
-
-def edit(text, old, new):
-    for key in old:
-        if key=='changelog': continue
-        text=_rewrite(text, [key], old[key], new[key])
-    added=new['changelog'][:len(new['changelog'])-len(old['changelog'])]
-    if added:
-        start=_span(text, ['changelog'])
-        i=_skip(text, start+1)
-        indent=text[text.rfind('\n', 0, i)+1:i]
-        text=text[:i]+''.join(_dump(entry)+',\n'+indent for entry in added)+text[i:]
-    if json.loads(text)!=new: raise PolicyError('edit_result_mismatch')
-    return text
 
 # -- operations ------------------------------------------------------------------
 
@@ -173,9 +102,8 @@ def cycles(fallbacks):
     for start in fallbacks: walk(start, [start])
     return found
 
-def validate(old, new, discovery=None):
-    """(errors, warnings) for a changed policy."""
-    errors, warnings=[], []
+def _removed(old, new):
+    errors=[]
     changed=[k for k in set(old)|set(new) if old.get(k)!=new.get(k)]
     outside=sorted(k for k in changed if k not in ALLOWED)
     if outside: errors.append('change outside model selection: %s'%', '.join(outside))
@@ -186,6 +114,13 @@ def validate(old, new, discovery=None):
     for section in ('roles', 'levels', 'task_routes', 'fallbacks', 'models'):
         missing=sorted(set(old.get(section, {}))-set(new.get(section, {})))
         if missing: errors.append('%s removed: %s'%(section, ', '.join(missing)))
+    return errors
+
+def validate(old, new, discovery=None, replace=False):
+    """(errors, warnings) for new assignments. replace: a whole new set (first installation, import), so nothing has to be kept."""
+    errors, warnings=[], []
+    if replace: old={'models':{}, 'fallbacks':{}}
+    errors+=_removed(old, new) if not replace else []
     for where, entry in _entries(new):
         alias, effort=(list(entry)+[None])[:2]
         model=new['models'].get(alias)
@@ -197,7 +132,7 @@ def validate(old, new, discovery=None):
         for t in targets:
             if t not in new['models']: errors.append('fallbacks.%s: unknown model %s'%(alias, t))
     # Mutual pairs that already exist are intentional (the router visits each model once); only new loops are refused.
-    for loop in sorted(cycles(new['fallbacks'])-cycles(old['fallbacks']), key=sorted):
+    for loop in ([] if replace else sorted(cycles(new['fallbacks'])-cycles(old['fallbacks']), key=sorted)):
         errors.append('new fallback cycle: %s'%' <-> '.join(sorted(loop)))
     available={}
     for agent in (discovery or {}).get('agents', ()):
@@ -214,12 +149,10 @@ def validate(old, new, discovery=None):
             if extra and (before is None or set(extra)-set(before['efforts'])): errors.append('%s: unsupported effort %s'%(alias, ', '.join(extra)))
     return errors, warnings
 
-def _load_text(text):
-    fd, name=tempfile.mkstemp(suffix='.json')
-    try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as f: f.write(text)
-        return load_config(name)
-    finally: os.unlink(name)
+def _blocked_by_rule(config, host, r):
+    """The rules themselves refuse to launch: no independent reviewer, or a review that needs a write block only Claude's plan mode gives."""
+    if r['action'].startswith('blocked_no_independent'): return True
+    return 'claude' not in config['hosts'][host]['tools'] and 'review_write_block_requires_claude_plan' in json.dumps(r)
 
 def route_check(config):
     """Every role, task type and non-final level must still route to a model on every host."""
@@ -228,7 +161,7 @@ def route_check(config):
         for kwargs in [{'role':r} for r in config['roles']]+[{'task_type':t} for t in config['task_types']]:
             try: r=route(config, host=host, **kwargs)
             except PolicyError as e: problems.append('%s %s: %s'%(host, kwargs, e)); continue
-            if r['model'] is None and not r['action'].startswith('blocked_no_independent'): problems.append('%s %s: no model'%(host, kwargs))
+            if r['model'] is None and not _blocked_by_rule(config, host, r): problems.append('%s %s: no model'%(host, kwargs))
     return problems
 
 # -- plan / apply / rollback -----------------------------------------------------
@@ -238,42 +171,74 @@ def _bump(version):
     parts[-1]=str(int(parts[-1])+1)
     return '.'.join(parts)
 
-def build_plan(repo, proposal, discovery=None, today=None):
-    path=policy_path(repo)
-    if path.is_symlink() or not path.is_file(): raise PolicyError('policy_not_found')
-    raw=path.read_bytes()
-    text=raw.decode('utf-8')
-    old=load_config(path)
-    base=proposal.get('base_sha256')
-    if base and base!=sha(raw): raise PolicyError('policy_changed_since_proposal')
-    new=apply_operations(old, proposal.get('operations'))
-    if new!=old:
-        reason=str(proposal.get('reason') or '').strip()
-        if not reason: raise PolicyError('proposal_reason_required')
-        new['version']=_bump(old['version'])
-        new['changelog']=[{'version':new['version'], 'date':str(today or datetime.now().date()), 'change':reason}]+old['changelog']
-    errors, warnings=validate(old, new, discovery)
-    after=text
-    if not errors and new!=old:
-        after=edit(text, old, new)
-        try: loaded=_load_text(after)
-        except PolicyError as e: errors.append('the changed policy does not load: %s'%e)
-        else: errors+=route_check(loaded)
-    diff=''.join(difflib.unified_diff(text.splitlines(True), after.splitlines(True), 'current/'+POLICY, 'proposed/'+POLICY, n=1))
-    plan={'schema':1, 'policy_path':str(path), 'base_sha256':sha(raw), 'after_sha256':sha(after.encode('utf-8')), 'errors':errors,
-          'warnings':warnings, 'changed':new!=old, 'diff':diff, 'version':new['version'], 'operations':proposal.get('operations')}
-    plan['plan_sha256']=sha(json.dumps([plan['base_sha256'], plan['after_sha256']]).encode())
-    return plan, raw, after.encode('utf-8')
+def table(config):
+    """Who does what, for the person who approves it."""
+    rows=[]
+    for host in config['hosts']:
+        for section in ('roles', 'levels'):
+            for key, entry in config[section].items():
+                alt=entry.get(host+'_alternatives') or []
+                rows.append({'host':host, 'for':key if section=='roles' else 'LEVEL %s'%key, 'model':config['models'][entry[host][0]]['id'], 'effort':entry[host][1],
+                             'alternatives':[' '.join(x for x in e if x) for e in alt]})
+    return rows
 
-def _replace(path, data, expected=None):
-    mode=os.stat(path).st_mode & 0o777
+def _read(path):
+    if path.is_symlink(): raise PolicyError('assignments_symlink')
+    try: return path.read_bytes()
+    except FileNotFoundError: return None
+    except OSError: raise PolicyError('assignments_unreadable')
+
+def _sha(raw): return None if raw is None else sha(raw)
+
+def build_plan(proposal, discovery=None, today=None, home=None, guidance=True):
+    """(plan, assignment bytes before, after, guidance plans). Reads only."""
+    path=assignments.assignments_path(home)
+    raw=_read(path)
+    old=load_config(path) if raw is not None else None
+    if 'base_sha256' in proposal and proposal['base_sha256']!=_sha(raw): raise PolicyError('policy_changed_since_proposal')
+    reason=str(proposal.get('reason') or '').strip()
+    rules=assignments.load_rules()
+    whole='assignments' in proposal
+    if whole:
+        if 'base_sha256' not in proposal: raise PolicyError('proposal_base_required')
+        local=copy.deepcopy(proposal['assignments'])
+        new=check_config(assignments.merge(rules, local))
+    else:
+        if old is None: raise PolicyError(assignments.MISSING)
+        new=apply_operations(old, proposal.get('operations'))
+        if new!=old:
+            if not reason: raise PolicyError('proposal_reason_required')
+            new['version']=_bump(old['version'])
+            new['changelog']=[{'version':new['version'], 'date':str(today or datetime.now().date()), 'change':reason}]+old.get('changelog', [])
+        local=assignments.split(new, rules)
+    errors, warnings=validate(old, new, discovery, replace=whole)
+    after=raw if new==old else assignments.dumps(local).encode('utf-8')
+    if not errors:
+        try: loaded=check_config(assignments.merge(rules, json.loads(after)))
+        except PolicyError as e: errors.append('the new assignments do not load: %s'%e)
+        else: errors+=route_check(loaded)
+    targets, problems=guidance_mod.plan(new, home) if guidance and not errors else ([], [])
+    errors+=problems
+    diff=''.join(difflib.unified_diff((raw or b'').decode('utf-8').splitlines(True), after.decode('utf-8').splitlines(True), 'current/assignments.json', 'proposed/assignments.json', n=1))
+    plan={'schema':1, 'assignments_path':str(path), 'base_sha256':_sha(raw), 'after_sha256':sha(after), 'errors':errors, 'warnings':warnings,
+          'changed':after!=raw or any(t['changes'] for t in targets), 'first_installation':raw is None, 'version':new['version'],
+          'diff':diff, 'assignments':table(new), 'guidance':[guidance_mod.public(t) for t in targets]}
+    if not whole: plan['operations']=proposal.get('operations')
+    plan['plan_sha256']=sha(json.dumps([plan['base_sha256'], plan['after_sha256'], [[t['target'], t['before_sha256'], t['after_sha256']] for t in targets]]).encode())
+    return plan, raw, after, targets
+
+def _write(path, data, expected):
+    """Atomic 0600 write of the assignment file if it still is what the plan saw; data None removes it."""
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if data is None:
+        if _sha(_read(path))!=expected: raise PolicyError('policy_changed_concurrently')
+        path.unlink(); return
     tmp=path.parent/('.%s.%s.tmp'%(path.name, secrets.token_hex(6)))
-    fd=os.open(tmp, os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW, mode)
+    fd=os.open(tmp, os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW, 0o600)
     try:
-        with os.fdopen(fd, 'wb') as f:
-            os.fchmod(f.fileno(), mode); f.write(data); f.flush(); os.fsync(f.fileno())
+        with os.fdopen(fd, 'wb') as f: f.write(data); f.flush(); os.fsync(f.fileno())
         # Checked last, right before the swap. An editor writing in that instant cannot be locked out, so the window is kept minimal.
-        if expected is not None and sha(path.read_bytes())!=expected: raise PolicyError('policy_changed_concurrently')
+        if _sha(_read(path))!=expected: raise PolicyError('policy_changed_concurrently')
         os.replace(tmp, path); tmp=None
     finally:
         if tmp is not None:
@@ -289,33 +254,45 @@ class _Lock:
         try: os.unlink(self.path)
         except OSError: pass
 
-def _write_checked(path, expected_sha, data, restore):
-    """Replace only if the file still has the expected content, then prove it loads; otherwise put the old bytes back."""
-    if sha(path.read_bytes())!=expected_sha: raise PolicyError('policy_changed_concurrently')
-    _replace(path, data, expected_sha)
+def _install(path, before, after, targets):
+    """Write the assignments and every guidance file, prove they load, or put everything back."""
+    done=[]
     try:
-        if path.read_bytes()!=data: raise PolicyError('write_verification_failed')
-        problems=route_check(load_config(path))
-        if problems: raise PolicyError('verification_failed: '+problems[0])
-    except Exception:
-        if path.read_bytes()==data: _replace(path, restore)
+        if after!=before:
+            _write(path, after, _sha(before)); done.append(lambda: _write(path, before, _sha(after)))
+        if after is not None:
+            problems=route_check(load_config(path))
+            if problems: raise PolicyError('verification_failed: '+problems[0])
+        for t in targets:
+            if t['before']==t['after']: continue
+            guidance_mod.write(t); done.append(lambda t=t: guidance_mod.write(guidance_mod.inverse(t)))
+    except BaseException as error:
+        stuck=[]
+        for undo in reversed(done):
+            try: undo()
+            except (PolicyError, OSError) as e: stuck.append(str(e))
+        if stuck: raise PolicyError('%s; not everything could be put back: %s'%(error, ', '.join(stuck)))
         raise
 
-def apply(repo, proposal, plan_sha256, store, discovery=None, research=None, today=None):
+def apply(proposal, plan_sha256, store, discovery=None, research=None, today=None, home=None, guidance=True):
     with _Lock(store):
-        plan, before, after=build_plan(repo, proposal, discovery, today)
+        plan, before, after, targets=build_plan(proposal, discovery, today, home, guidance)
         if plan['errors']: raise PolicyError('proposal_invalid: '+'; '.join(plan['errors'][:5]))
         if not plan['changed']: return dict(plan, applied=False)
         if plan_sha256!=plan['plan_sha256']: raise PolicyError('plan_hash_mismatch: run the dry run again and approve its plan_sha256')
-        entry='history/%s-%s'%(stamp(), plan['plan_sha256'][:8])
-        meta={'schema':1, 'status':'applying', 'at':iso(), 'approval':{'plan_sha256':plan_sha256}, 'repo':str(repo), 'version':plan['version'],
-              'base_sha256':plan['base_sha256'], 'after_sha256':plan['after_sha256'], 'proposal':proposal, 'warnings':plan['warnings']}
+        entry='history/%s-%s'%(precise(), plan['plan_sha256'][:8])
+        meta={'schema':2, 'status':'applying', 'at':iso(), 'approval':{'plan_sha256':plan_sha256}, 'assignments_path':plan['assignments_path'], 'version':plan['version'],
+              'base_sha256':plan['base_sha256'], 'after_sha256':plan['after_sha256'], 'reason':proposal.get('reason'), 'warnings':plan['warnings'],
+              'guidance':[guidance_mod.public(t) for t in targets]}
         # Backup and record come first: an interrupted apply can still be rolled back.
-        store.write(entry+'/before.json', before); store.write(entry+'/after.json', after)
+        if before is not None: store.write(entry+'/before.json', before)
+        store.write(entry+'/after.json', after)
+        for t in targets:
+            if t['before'] is not None: store.write('%s/guidance-%s.before'%(entry, t['host']), t['before'])
         if discovery is not None: store.write_json(entry+'/environment.json', discovery)
         if research is not None: store.write_json(entry+'/research.json', research)
         store.write_json(entry+'/meta.json', meta)
-        try: _write_checked(policy_path(repo), plan['base_sha256'], after, before)
+        try: _install(Path(plan['assignments_path']), before, after, targets)
         except Exception as e:
             store.write_json(entry+'/meta.json', dict(meta, status='failed', error=type(e).__name__+': '+str(e)[:200]))
             raise
@@ -331,22 +308,33 @@ def history(store):
         if meta: out.append(dict(meta, entry=name))
     return out
 
-def rollback(repo, store, entry=None, dry_run=False):
-    """Undo the latest applied change (or a named one) if nobody has edited the policy since."""
+def _saved(store, base, name, expected):
+    if expected is None: return None
+    try: data=(store.root/base/name).read_bytes()
+    except OSError: raise PolicyError('backup_damaged')
+    if sha(data)!=expected: raise PolicyError('backup_damaged')
+    return data
+
+def rollback(store, entry=None, dry_run=False, home=None):
+    """Undo the latest applied change (or a named one) if the assignments are still what it wrote. Text the user added around the managed
+    blocks in the meantime is kept."""
     with _Lock(store):
-        candidates=[m for m in history(store) if m['status'] in ('applied', 'applying') and Path(m['repo'])==Path(repo)]
+        path=assignments.assignments_path(home)
+        candidates=[m for m in history(store) if m['status'] in ('applied', 'applying') and m.get('assignments_path')==str(path)]
         if entry: candidates=[m for m in candidates if m['entry']==entry]
         if not candidates: raise PolicyError('nothing_to_roll_back')
         meta=candidates[-1]
         base='history/'+meta['entry']
-        before=(store.root/base/'before.json').read_bytes()
-        if sha(before)!=meta['base_sha256']: raise PolicyError('backup_damaged')
-        path=policy_path(repo)
-        current=sha(path.read_bytes())
-        if current==meta['base_sha256']: raise PolicyError('already_at_previous_version')
-        if current!=meta['after_sha256']: raise PolicyError('policy_modified_after_apply: edit it by hand or revert the commit')
-        result={'entry':meta['entry'], 'restores_sha256':meta['base_sha256'], 'rolled_back':not dry_run}
+        before=_saved(store, base, 'before.json', meta['base_sha256'])
+        current=_read(path)
+        if _sha(current)==meta['base_sha256']!=meta['after_sha256']: raise PolicyError('already_at_previous_version')
+        if _sha(current)!=meta['after_sha256']: raise PolicyError('policy_modified_after_apply')
+        targets=[]
+        for g in meta['guidance']:
+            saved=_saved(store, base, 'guidance-%s.before'%g['host'], g['before_sha256'])
+            targets.append(guidance_mod.undo(g, saved, None if before is None else check_config(assignments.merge(assignments.load_rules(), json.loads(before))), home))
+        result={'entry':meta['entry'], 'restores_sha256':meta['base_sha256'], 'removes_assignments':before is None, 'guidance':[guidance_mod.public(t) for t in targets], 'rolled_back':not dry_run}
         if dry_run: return result
-        _write_checked(path, meta['after_sha256'], before, path.read_bytes())
+        _install(path, current, before, targets)
         store.write_json(base+'/meta.json', dict({k:v for k, v in meta.items() if k!='entry'}, status='rolled_back', rolled_back_at=iso()))
         return result

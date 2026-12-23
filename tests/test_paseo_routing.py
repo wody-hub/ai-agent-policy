@@ -16,15 +16,8 @@ def pick(x): return (x['alias'], x['effort'])
 
 class PaseoRoutingTests(unittest.TestCase):
     def test_config_version_and_changelog(self):
-        self.assertEqual(C['version'], '1.8.1')
-        self.assertEqual(C['changelog'][0]['version'], '1.8.1')
-        self.assertEqual(C['changelog'][1]['version'], '1.8.0')
-        self.assertEqual(C['changelog'][2]['version'], '1.7.2')
-        self.assertEqual(C['changelog'][3]['version'], '1.7.1')
-        self.assertEqual(C['verified_on'], '2026-11-25')
-        self.assertIn('claude-fable-5-2', C['verification_scope']['verified'])
-        self.assertIn('claude-haiku-5-5', C['verification_scope']['not_verified'])
-        self.assertEqual(C['models']['fable']['access_verified_on'], '2026-11-06')
+        self.assertEqual(C['rules_version'], '2.0.0')
+        self.assertEqual(C['version'], C['changelog'][0]['version'])
         self.assertIn('paseo', C['hosts'])
         self.assertEqual(C['hosts']['paseo']['orchestrator_tools'], ['claude'])
 
@@ -151,7 +144,7 @@ class PaseoRoutingTests(unittest.TestCase):
         self.assertNotIn('paseo_create_agent', x)
 
     def test_config_validation_for_paseo_blocks(self):
-        base=json.loads(routing.DEFAULT_CONFIG.read_text())
+        base=routing.load_config()
         def bad(mut):
             c=json.loads(json.dumps(base)); mut(c)
             with tempfile.TemporaryDirectory() as d:
@@ -220,7 +213,7 @@ class PaseoProfileSpecTests(unittest.TestCase):
         self.assertEqual(r(task_type='code_review_codex')['paseo_profile'], 'review-codex-work')
 
     def test_profile_validation(self):
-        base=json.loads(routing.DEFAULT_CONFIG.read_text())
+        base=routing.load_config()
         def bad(mut, raw=None):
             c=json.loads(json.dumps(base)); mut(c)
             with tempfile.TemporaryDirectory() as d:
@@ -252,7 +245,7 @@ class PaseoProfileSpecTests(unittest.TestCase):
             p=Path(d)/'c.json'; p.write_text(json.dumps(c)); routing.load_config(p)
 
 class LoaderHoleTests(unittest.TestCase):
-    base=json.loads(routing.DEFAULT_CONFIG.read_text())
+    base=routing.load_config()
 
     def bad(self, mut):
         c=json.loads(json.dumps(self.base)); mut(c)

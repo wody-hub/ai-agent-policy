@@ -6,7 +6,7 @@ AI에게 개발 업무를 맡길 때 **누가 일을 할지, 어디에서 작업
 
 필요한 파일을 AI에게 읽히고 설치를 요청하면, 이후 작업에서 따라야 할 지침과 지원되는 설정을 구성합니다. 아래에서 각 파일이 어떤 상황에 필요한지 설명하고, 뒤쪽에서 상세 운영 전략을 다룹니다.
 
-기준일: **2026-10-07** · 모델 라우팅: **1.8.0**(2026-12-23 Claude도 같은 계열의 최신 버전 자동 선택, Opus·Sonnet 기준 5.6; 1.7.0의 Paseo 호스트·LEVEL 2 Terra 수평 단계·교차 계열 리뷰 추가, Orca·codex 출력도 달라짐) · Paseo 정책: **0.2.0**(2026-11-26 승인; 미검증 사실은 별도 표시) · 단독 도구 전략: **1.4.0** · Orca 단일 Worker 조율 경량화: **2026-11-09**(보관). 모델·추론 수준·실행 기능은 계정과 제공자, 설치 버전에 따라 달라지므로 적용할 때 다시 확인합니다.
+**이 저장소에는 모델 이름이 없습니다.** 규칙과 스킬만 있고, 어떤 모델을 쓸지는 설치한 PC에서 스킬이 조사해 정합니다. 모델 라우팅 규칙: **2.0.0** · Paseo 정책: **0.2.0**(2026-11-26 승인; 미검증 사실은 별도 표시) · Orca 단일 Worker 조율 경량화: **2026-11-09**(보관).
 
 ## 파일 설명과 설치 방법
 
@@ -36,7 +36,7 @@ Claude Code에서 작업을 맡길 때, **전체 판단·검토를 맡을 모델
 
 예를 들어 “재현되는 화면 오류를 수정해줘”라는 요청은 구현과 관련 검증을 한 담당자에게 맡길 수 있습니다. 수정 범위가 불명확하거나 데이터 처리 방식부터 판단해야 하는 경우에는 먼저 원인을 분석합니다. 작업을 나눴다는 이유만으로 결과를 완료로 보지 않고, 실제 변경과 검증 결과를 확인하도록 합니다.
 
-**Claude Code를 사용하는 사람이 설치하면 좋습니다.** 사용자 공통 지침과 지원되는 모델 설정·개인 에이전트에 적용합니다. Codex 지침과 목적은 같지만 설치 대상 도구가 다르므로, 두 도구를 모두 사용한다면 각각의 도구에 해당 파일을 설치합니다.
+**Claude Code를 사용하는 사람이 설치하면 좋습니다.** 사용자 공통 지침에 적용합니다. Codex 지침과 목적은 같지만 설치 대상 도구가 다르므로, 두 도구를 모두 사용한다면 각각의 도구에 해당 파일을 설치합니다.
 
 ### 3. Paseo — 업무마다 작업 위치를 분리하고 실행할 AI를 고르는 지침
 
@@ -66,54 +66,53 @@ Codex만 사용하면 Codex 파일부터, Claude Code만 사용하면 Claude 파
 
 ### 빠른 설치
 
-1. 위 링크에서 필요한 파일을 내려받거나, 아래 명령으로 저장소를 복제합니다. 복제한 저장소는 설치 지시서를 보관하는 위치이며 프로젝트 정책을 설치할 대상은 별도로 지정합니다.
+```bash
+git clone https://github.com/wody-hub/ai-agent-policy.git ~/Project/ETC/ai-agent-policy
+cd ~/Project/ETC/ai-agent-policy
+python3 -B -m ai_policy.skills install --dry-run              # 계획과 plan_sha256 (파일을 쓰지 않음)
+python3 -B -m ai_policy.skills install --plan-sha256 <값>     # 스킬 설치
+```
 
-   ```bash
-   git clone https://github.com/wody-hub/ai-agent-policy.git
-   ```
+위 경로는 전역 지침이 라우터와 상세 문서를 찾는 위치입니다. 그다음 Claude Code나 Codex의 새 세션에서 **“모델 배정 설치해줘”**라고 하거나 `/model-policy-update`(Codex는 `$model-policy-update`)를 호출합니다.
 
-2. Codex·Claude 전역 정책은 해당 도구에서 파일 안의 **설치 프롬프트 코드 블록 전체**를 입력합니다. 또는 파일을 첨부하거나 로컬 경로로 읽게 한 뒤 아래 요청을 사용합니다.
-3. 프로젝트별 맥락과 필요한 Task 정책은 **적용할 프로젝트**에서 확인합니다. 프로젝트 그룹이면 대상 저장소들과 문서 저장소를 함께 알려주세요. 파일별로 순서대로 설치하고 설치 보고를 확인합니다.
-4. 설치 후 새 세션을 열어 AI가 지침을 읽었는지, 어떤 모델과 설정이 적용됐는지 확인합니다. Paseo는 새 워크스페이스에서 필요한 프로젝트 지침을 읽을 수 있는지 확인합니다. Task 관리는 작은 업무 하나로 등록·브랜치 연결·검증 기록·문서 커밋까지 확인합니다. 아직 실행하지 않은 확인 항목은 설치 보고에 미검증으로 남깁니다.
+1. 스킬이 이 PC의 에이전트와 사용할 수 있는 모델을 찾고, 가격과 성능을 조사합니다.
+2. 역할과 레벨별 배정안을 표로 보여줍니다.
+3. 승인하면 배정 파일과 Claude·Codex 전역 지침을 함께 설치합니다. 승인 전에는 바뀌는 파일이 없고, 기존 개인 지침은 그대로 둡니다.
 
-파일을 읽게 한 뒤 사용할 요청 예시입니다. 해당 파일 한 개를 선택해 요청하세요.
+설치는 새 세션부터 적용됩니다. 이 과정을 에이전트에게 통째로 맡기려면 [Codex](codex-global-model-routing-prompt.md) 또는 [Claude Code](claude-code-global-model-routing-prompt.md) 설치 프롬프트를 입력하세요. 프로젝트별 맥락과 Task 정책은 적용할 프로젝트에서 따로 요청합니다.
 
 | 선택한 파일 | 요청 예시 |
 | --- | --- |
-| Codex 전역 | 이 파일을 끝까지 읽고 내 Codex 전역 모델 운영 지침으로 설치해줘. 기존 설정을 백업·보존하고 새 세션의 적용 방식과 실제 확인 결과를 알려줘. |
-| Claude 전역 | 이 파일을 끝까지 읽고 내 Claude Code 전역 모델 운영 지침으로 설치해줘. 기존 설정을 백업·보존하고 새 세션의 적용 방식과 실제 확인 결과를 알려줘. |
 | Paseo 사용 안내 | 이 파일을 읽고 전역 지침과 프로젝트별 작업 기준·필요한 지침의 접근 여부를 확인해줘. |
 | Task 프로젝트 | 이 파일을 끝까지 읽고 현재 프로젝트에 Task 관리 정책을 설치해줘. 문서 정본 위치와 브랜치 연결을 확인하고, Paseo 정책이 있으면 연동하고 없으면 Task 정책만 설치해줘. |
 
-파일을 읽거나 저장소를 내려받는 것만으로 설치되지는 않습니다. 에이전트가 파일 안의 설치 지시를 수행해야 적용됩니다. 범용 자동 설치·업데이트 스크립트는 제공하지 않습니다(예외: 아래 [모델 정책 갱신 스킬](#모델-정책-갱신-model-policy-update)의 설치 명령). 기존 설치를 갱신할 때도 최신 파일을 다시 적용하고 변경 diff와 보고를 확인합니다.
+### 모델 배정 스킬 (model-policy-update)
 
-### 모델 정책 갱신 (model-policy-update)
+| 있는 곳 | 내용 | 바꾸는 방법 |
+| --- | --- | --- |
+| 이 저장소 [`policy/model-rules.json`](policy/model-rules.json) | 레벨, 작업 유형, 승격·재시도·리뷰 규칙, 모델을 고르는 조건 | 저장소 변경 |
+| 이 PC `~/.config/ai-agent-policy/model-policy/assignments.json` | 모델과 추론 수준 배정 | 스킬 + 승인 |
+| 이 PC `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` | 규칙에 이 PC의 배정을 채운 전역 지침 | 스킬이 배정과 함께 설치 |
 
-새 모델·요금·성능이 바뀌었을 때 설치된 에이전트를 조사해 라우팅 정책과 비교하고, 승인한 변경만 적용하는 스킬입니다. 설치·업데이트·제거:
-
-```bash
-python3 -B -m ai_policy.skills install --dry-run              # 계획과 plan_sha256 (파일을 쓰지 않음)
-python3 -B -m ai_policy.skills install --plan-sha256 <값>     # 설치 또는 갱신
-python3 -B -m ai_policy.skills check
-python3 -B -m ai_policy.skills remove --dry-run               # 같은 방식으로 제거
-```
-
-`--agents claude,codex,gemini,antigravity`로 대상을 고를 수 있고 기본은 설치된 도구입니다. Claude Code는 `~/.claude/skills`, Codex·Gemini CLI·Antigravity는 공용 `~/.agents/skills`를 읽습니다. 필요한 코드까지 복사하므로 저장소 위치가 바뀌어도 실행되며, 직접 고친 파일과 같은 이름의 다른 스킬은 덮어쓰지 않습니다. 설치는 모델 정책을 바꾸지 않습니다. 비교·적용 대상 저장소는 설치 기록에 남고(연결 worktree에서 설치하면 그 main 체크아웃), `--repo`나 `AI_AGENT_POLICY_REPO`로 바꿀 수 있습니다.
-
-사용: 에이전트에게 “모델 정책 최신화해줘”라고 하거나 `/model-policy-update`(Codex는 `$model-policy-update`)를 호출합니다.
+스킬은 저장소를 고치지 않습니다. PC마다 설치된 도구가 다르면 배정도 달라집니다.
 
 | 인자 | 동작 |
 | --- | --- |
-| (없음) | 탐색 → 조사 상태 확인 → 비교 → 보고서와 변경 제안. 정책을 바꾸지 않음 |
+| (없음) | 배정이 없으면 첫 배정안, 있으면 비교 보고서와 변경 제안. 아무것도 설치하지 않음 |
 | `--scan` | 설치된 에이전트, 버전, 로그인 상태, 모델·추론 수준 (모델 실행 없음) |
 | `--research [--merge 파일…] [--full]` | 갱신이 필요한 조사 구간 확인, 수집한 조사 JSON 검사·저장 |
-| `--compare` | 저장한 조사와 현재 정책 비교 |
-| `--dry-run` | 제안한 변경의 diff와 `plan_sha256` |
-| `--apply --plan-sha256 <값>` | 승인한 변경 적용(백업, 동시 수정 감지, 검증 실패 시 원복) |
-| `--rollback [--dry-run]` | 적용 이후 손대지 않았으면 이전 내용으로 복원 |
+| `--compare` | 저장한 조사와 현재 배정 비교 |
+| `--init` | 전체 배정안을 새로 만듦 |
+| `--import <파일>` | 모델과 규칙이 한 파일이던 옛 정책을 배정안으로 변환 |
+| `--dry-run` | 바뀔 배정과 전역 지침, `plan_sha256` |
+| `--apply --plan-sha256 <값>` | 승인한 변경 적용(백업, 동시 수정 감지, 실패 시 전부 원복) |
+| `--rollback [--dry-run]` | 이전 배정과 지침으로 복원. 나중에 지침에 추가한 글은 유지 |
+| `--no-guidance` | 배정만 설치하고 전역 지침은 건드리지 않음 |
 | `--history` / `--due` / `--eval` / `--verify` | 이력, 갱신 필요 여부(스케줄 등록 안 함), 자체 평가 시나리오, 요청·실제 모델 대조(토큰 사용, 승인 필요) |
 
-터미널에서는 `python3 -B -m ai_policy.model_policy <인자> --repo <저장소>`로도 실행합니다. 조사 결과, 보고서, 제안, 적용 이력은 저장소 밖 `~/.local/state/ai-policy/model-policy/`에 사용자 전용 권한으로 둡니다. 조사 형식과 평가 기준은 [`skills/model-policy-update/`](skills/model-policy-update/SKILL.md)를 보세요. 바꿀 수 있는 것은 모델 선택·배정뿐이며 권한, 승격 규칙, 리뷰 규칙, 작업 절차는 바꾸지 않습니다. 정책을 적용한 뒤의 Paseo 프로필 동기화와 커밋은 따로 승인합니다.
+터미널에서는 `python3 -B -m ai_policy.model_policy <인자>`로도 실행합니다. 조사 결과, 보고서, 제안, 적용 이력은 `~/.local/state/ai-policy/model-policy/`에 사용자 전용 권한으로 둡니다. 조사 형식과 평가 기준은 [`skills/model-policy-update/`](skills/model-policy-update/SKILL.md)를 보세요. Paseo 프로필 동기화는 따로 승인합니다.
+
+스킬 설치 대상은 `--agents claude,codex,gemini,antigravity`로 고를 수 있고 기본은 설치된 도구입니다. Claude Code는 `~/.claude/skills`, Codex·Gemini CLI·Antigravity는 공용 `~/.agents/skills`를 읽습니다. 필요한 코드까지 복사하며, 직접 고친 파일과 같은 이름의 다른 스킬은 덮어쓰지 않습니다. 점검은 `python3 -B -m ai_policy.skills check`, 제거는 `remove --dry-run`으로 합니다. 저장소를 갱신하면 같은 설치 명령으로 스킬도 갱신합니다.
 
 ### 네 정책의 독립 설치와 조합
 
@@ -122,7 +121,7 @@ python3 -B -m ai_policy.skills remove --dry-run               # 같은 방식으
 | 설치한 정책 | 동작하는 범위 | 추가하지 않는 동작 |
 | --- | --- | --- |
 | Codex만 | Codex 모델·추론·위임 전략 | Claude 설정, Paseo 워크스페이스, Task 폴더 설치 |
-| Claude Code만 | Claude 모델·추론·개인 에이전트 전략 | Codex 설정, Paseo 워크스페이스, Task 폴더 설치 |
+| Claude Code만 | Claude 모델·추론·위임 전략 | Codex 설정, Paseo 워크스페이스, Task 폴더 설치 |
 | Paseo만 | Gitflow 기준 워크스페이스와 사용 가능한 모델 후보 배정 | 전역 모델 지침 변경, 별도 Task 문서 정책 설치 |
 | Task만 | 업무 기록·문서 정본·브랜치 연결·허용된 문서 커밋 | dev 강제, Paseo 실행, 모델 설정 변경 |
 | 네 정책 모두 | 모델 선택 + Gitflow 작업공간 + 업무 추적·문서 커밋 | 설치 범위를 넘는 자동 게시·병합·배포 |
@@ -164,30 +163,30 @@ python3 -B -m ai_policy.skills remove --dry-run               # 같은 방식으
 
 ## 모델 라우팅
 
-**Paseo(와 병행기 Orca)에서는 Terra·Luna·Sonnet을 역할과 유형에 맞춰 배정합니다.** Paseo 오케스트레이터(Root·Coordinator)는 Paseo 도구가 있는 Claude Sonnet high만 쓰고 대체 후보가 없습니다. Opus·Sol은 승격 조건이나 고위험 작업에서만, Fable·Astra는 Opus·Sol로도 해결하지 못한 최종 단계에서만 사용합니다. 라우터는 필수 품질 기준을 먼저 충족한 경로의 전체 비용을 비교합니다. 평가 기준은 토큰 수가 적은 모델이 아니라 **작업을 성공적으로 끝내는 데 든 총비용**입니다.
+평가 기준은 토큰 수가 적은 모델이 아니라 **작업을 성공적으로 끝내는 데 든 총비용**입니다. 라우터는 필수 품질 기준을 충족한 경로 안에서 비용이 낮은 모델부터 쓰고, 상위 모델은 승격 조건과 고위험 작업에만 씁니다.
 
-모델 ID·작업 유형·승격 순서·재시도 상한·대체 모델은 [`policy/model-routing.json`](policy/model-routing.json) 한 곳에서 관리합니다. Codex의 Luna·Sol·Astra와 프로젝트 전용 Terra 선택은 실행할 때마다 30일 이내에 갱신된 `CODEX_HOME/models_cache.json`에서 해당 계열의 최신 표시 가능·API 지원 모델을 찾아 사용합니다. 설정의 `id`는 캐시가 없거나 오래됐거나 계열 일치 모델이 없을 때 쓰는 마지막 확인 ID입니다. 캐시는 읽기만 하며 자동 갱신하지 않습니다. Claude의 Sonnet·Haiku·Opus·Fable도 같은 방식으로, Claude Code가 갱신하는 로컬 모델 목록(`~/.claude/cache/model-catalog`)에서 **같은 계열의** 최신 버전을 고릅니다. 역할의 계열과 추론 수준은 바뀌지 않고, 설정의 `id`보다 낮은 버전은 고르지 않으며, Paseo 호스트는 최근 7일 안에 읽은 Paseo 모델 목록이 있으면 거기 있는 버전만 씁니다. 버전을 고정하려면 `~/.config/ai-agent-policy/model-policy/pins.json` 또는 모델의 `version_pin`을 씁니다. 라우팅 중에는 네트워크를 쓰지 않습니다.
+규칙은 [`policy/model-rules.json`](policy/model-rules.json), 배정은 이 PC의 배정 파일에 있고 라우터가 둘을 합쳐 읽습니다. 배정이 없으면 라우터는 추측하지 않고 `model_assignments_missing` 오류로 스킬 실행을 안내합니다.
 
-라우팅 결과의 `model_resolution`이 `codex_catalog`·`claude_catalog`이면 현재 모델 목록에서 버전을 선택한 것이고, `user_pin`·`pinned`이면 고정한 값입니다. 해석 결과가 이전과 달라지면 사용자 상태 폴더의 `resolution-changes.jsonl`에 남습니다. `pinned_fallback`이면 캐시가 없거나 30일보다 오래됐거나 일치 항목이 없어 설정의 마지막 확인 ID를 사용한 것이므로 최신 세대라고 간주하지 말고, Codex가 모델 캐시를 갱신한 뒤 라우팅을 다시 확인합니다.
+배정은 모델 계열과 추론 수준을 정합니다. 정확한 버전은 실행할 때 도구의 로컬 모델 목록에서 **같은 계열의** 최신 버전을 고르며, 다른 계열로 넘어가지 않습니다. 목록은 읽기만 합니다. 배정 파일의 `id`는 목록이 없거나 30일보다 오래됐을 때 쓰는 마지막 확인 값입니다. 버전을 고정하려면 `~/.config/ai-agent-policy/model-policy/pins.json`을 씁니다. 결과의 `model_resolution`이 `pinned_fallback`이면 최신 확인이 안 된 것이므로 모델 목록을 갱신한 뒤 다시 확인합니다.
 
-| 복잡도 | 대상 예시 | Paseo·Orca Worker | Claude 단독 | Codex 단독 |
-| --- | --- | --- | --- | --- |
-| 역할: 루트 오케스트레이터·프로젝트 코디네이터 | 작업 분해·조정·최종 검토 | Paseo: Sonnet high / Sonnet high (Orca: Terra high / Luna high) | Sonnet medium | Luna high |
-| LEVEL 1 단순 | 이름 변경, 문서, 테스트 작성, 정형 코드, 단순 UI, 기존 패턴 반복, 일반 코드 분석 | Luna medium | Sonnet low | Luna medium |
-| LEVEL 2 일반 | 기능·API·데이터 로직·프론트엔드, 일반 버그 | Luna high | Sonnet medium | Luna high |
-| LEVEL 3 복잡 | 다중 모듈, 상태 관리, 성능, 비동기, 통합, 복잡한 데이터 흐름 | Sonnet high | Sonnet high | Luna xhigh |
-| LEVEL 4 고난도 | 중대한 구조 변경, 동시성, 반복 미해결 오류, 광범위 분석, 보안, 데이터 무결성 | Opus high 또는 Sol high | Opus high | Sol high |
-| LEVEL 5 최종 단계 | LEVEL 4에서도 2회 실패한 문제만 (시작 레벨로 쓰지 않음) | Fable high 또는 Astra high | Fable high | Astra high |
+| 복잡도 | 대상 예시 | 첫 배정 등급 |
+| --- | --- | --- |
+| 역할: 루트 오케스트레이터·프로젝트 코디네이터 | 작업 분해·조정·최종 검토 | standard (Paseo에서는 Claude만) |
+| LEVEL 1 단순 | 이름 변경, 문서, 테스트 작성, 정형 코드, 단순 UI, 기존 패턴 반복, 일반 코드 분석 | economy |
+| LEVEL 2 일반 | 기능·API·데이터 로직·프론트엔드, 일반 버그 | economy |
+| LEVEL 3 복잡 | 다중 모듈, 상태 관리, 성능, 비동기, 통합, 복잡한 데이터 흐름 | standard |
+| LEVEL 4 고난도 | 중대한 구조 변경, 동시성, 반복 미해결 오류, 광범위 분석, 보안, 데이터 무결성 | premium |
+| LEVEL 5 최종 단계 | LEVEL 4에서도 2회 실패한 문제만 (시작 레벨로 쓰지 않음) | exceptional |
 
-파일·심볼 조회와 정형 추출은 Haiku(Claude) 또는 Luna medium(Codex)이 맡습니다. Claude 단독 세션에서 Luna를 쓰려고 Codex를 호출하지 않습니다. 도구 간 전달 비용이 절약분보다 크기 때문입니다.
+등급은 한 도구의 모델 계열을 가격순으로 놓고 나눕니다. 측정한 성능으로 바뀌는 범위는 economy와 standard 사이이고 비용 한도 안에서만입니다([유형별 조건](docs/task-model-routing.md)). 한 도구만 쓰는 세션에서 다른 도구의 싼 모델을 쓰려고 넘기지 않습니다. 전달 비용이 절약분보다 큽니다.
 
-**승격.** 같은 실행자가 검증 실패·원인 미파악·복잡도 급증으로 2회 실패하면 한 단계 승격합니다(Orca의 교차 진단은 역할별 라우팅 참고). 구조 위험·요구사항 모순·데이터 무결성 위험은 즉시 LEVEL 4로 갑니다. 환경·권한·외부 서비스·테스트 환경·모델 접근 오류는 승격 사유가 아니며 같은 모델로 상태를 보존한 채 원인을 해결합니다. 모델을 바꿔도 시도 횟수는 초기화되지 않습니다. LEVEL 4(Opus/Sol)에서도 2회 실패하면 최종 단계인 LEVEL 5(Fable/Astra)로 올리고, 거기서도 2회 실패하면 자동 승격을 멈추고 사용자에게 증거와 필요한 판단을 넘깁니다. 고위험 작업이나 대체 모델 선택으로 LEVEL 5에 바로 가지 않습니다.
+**승격.** 같은 실행자가 검증 실패·원인 미파악·복잡도 급증으로 2회 실패하면 한 단계 승격합니다(Orca의 교차 진단은 역할별 라우팅 참고). 구조 위험·요구사항 모순·데이터 무결성 위험은 즉시 LEVEL 4로 갑니다. 환경·권한·외부 서비스·테스트 환경·모델 접근 오류는 승격 사유가 아니며 같은 모델로 상태를 보존한 채 원인을 해결합니다. 모델을 바꿔도 시도 횟수는 초기화되지 않습니다. LEVEL 4에서도 2회 실패하면 최종 단계인 LEVEL 5로 올리고, 거기서도 2회 실패하면 자동 승격을 멈추고 사용자에게 증거와 필요한 판단을 넘깁니다. 고위험 작업이나 대체 모델 선택으로 LEVEL 5에 바로 가지 않습니다.
 
-**승격 인계.** 전체 대화를 넘기지 않고 목표, 관련 파일, 현재 구현 상태, 오류, 시도 내용, 실패 가설, 필요한 판단만 구조화해 전달합니다. 상위 모델은 문제 분석이나 핵심 결정만 맡고, 구현은 가능하면 Sonnet·Luna가 이어받습니다. 해결되면 후속 작업은 원래 복잡도의 기본 모델로 돌아갑니다.
+**승격 인계.** 전체 대화를 넘기지 않고 목표, 관련 파일, 현재 구현 상태, 오류, 시도 내용, 실패 가설, 필요한 판단만 구조화해 전달합니다. 상위 모델은 문제 분석이나 핵심 결정만 맡고, 구현은 가능하면 기본 레벨 모델이 이어받습니다. 해결되면 후속 작업은 원래 복잡도의 기본 모델로 돌아갑니다.
 
 **고위험 작업.** 인증·인가, 암호화, 운영 인프라, 파괴적 DB 작업, 데이터 손실 위험이 있는 마이그레이션, 데이터 무결성은 승격을 기다리지 않고 처음부터 LEVEL 4 분석·검토와 Human Gate를 거칩니다. 비용 절약은 이 안전 규칙보다 우선하지 않습니다.
 
-**토큰 절약 원칙.** 작업과 직접 관련된 파일·문서·설정만 전달하고 이미 확보한 분석은 재사용합니다. 독립 실행·검증이 가능한 단위로 나누되, 나누는 비용이 더 크면 하나로 둡니다. 같은 목표의 에이전트를 중복 생성하지 않고, 전체 저장소 탐색과 같은 파일의 반복 분석을 피하며, 끝난 에이전트는 바로 종료하고 중간 보고는 짧게 합니다. 병렬 실행은 독립 작업의 실익이 있을 때만 하며 동시 작업자는 3개, 동시 상위·최종 단계 모델(Opus·Sol·Fable·Astra 합계) 작업자는 1개 이하입니다.
+**토큰 절약 원칙.** 작업과 직접 관련된 파일·문서·설정만 전달하고 이미 확보한 분석은 재사용합니다. 독립 실행·검증이 가능한 단위로 나누되, 나누는 비용이 더 크면 하나로 둡니다. 같은 목표의 에이전트를 중복 생성하지 않고, 전체 저장소 탐색과 같은 파일의 반복 분석을 피하며, 끝난 에이전트는 바로 종료하고 중간 보고는 짧게 합니다. 병렬 실행은 독립 작업의 실익이 있을 때만 하며 동시 작업자는 3개, 동시 상위·최종 단계(LEVEL 4·5) 작업자는 합쳐서 1개 이하입니다.
 
 ### 라우팅·사용량 명령
 
@@ -197,13 +196,13 @@ python3 -B -m ai_policy.routing --host paseo --task-type docs
 python3 -B -m ai_policy.routing --host paseo --role project_coordinator
 python3 -B -m ai_policy.routing --host paseo --task-type code_review_claude   # 리뷰 모드(paseo_review) 포함
 
-# 병행기 Orca 호스트 (JSON에 orca worker-start 인수 포함. 1.7.0부터 LEVEL 2 수평 단계로 1.5.0과 출력이 다르다)
+# 병행기 Orca 호스트 (JSON에 orca worker-start 인수 포함)
 python3 -B -m ai_policy.routing --host orca --task-type docs
 python3 -B -m ai_policy.routing --host codex --task-type docs --model-catalog /path/to/models_cache.json
-python3 -B -m ai_policy.routing --host orca --resolve-family terra --effort high  # 프로젝트가 선택한 계열과 effort 유지, 버전 ID만 최신화
+python3 -B -m ai_policy.routing --host orca --resolve-family <계열> --effort high  # 프로젝트가 선택한 계열과 effort 유지, 버전 ID만 최신화
 python3 -B -m ai_policy.routing --host orca --task-type feature --failures 2 --failure-kind verification
 python3 -B -m ai_policy.routing --host orca --task-type docs --resolved   # 해결 후 원래 작업 유형의 기본 모델로 복귀
-python3 -B -m ai_policy.routing --host orca --task-type docs --available sonnet,opus   # 사용 불가 모델 대체
+python3 -B -m ai_policy.routing --host orca --task-type docs --available <별칭,별칭>   # 사용 불가 모델 대체
 
 # 작업 결과 기록과 모델별 사용량·성공률 보고 (로그의 사용량 수치만 읽고 대화 내용은 읽지 않음)
 python3 -B -m ai_policy.usage record --task-id T-1 --model <라우팅 결과의 model 값> --task-type docs --success true --verified true
@@ -212,94 +211,35 @@ python3 -B -m ai_policy.usage report --since 2026-11-01
 
 라우팅 결과의 `action`은 `run`, `retry`, `escalate`, `retry_same_model_preserve_state`, `return_to_default`, `handoff_to_lead`, `blocked_no_available_model` 중 하나입니다. Orca 호스트의 `orca_worker_args`는 `run`·`retry`·`escalate`·`retry_same_model_preserve_state`·`return_to_default`일 때만 채워지며, Paseo 호스트는 `orca_worker_args`를 비우고 같은 조건에서 `paseo_create_agent`(`provider`는 `<tool>/<model>`, `settings.modeId`·`thinkingOptionId`·리뷰의 `features`)를 채웁니다. Paseo 프로필에는 매개변수가 없으므로 `paseo_profile`은 이름 안내일 뿐이며 Owner가 값을 `create_agent`에 복사합니다. 호출자는 실행 전에 `action`을 확인합니다. 사용할 수 있는 모델이 없으면 종료 코드 40(`blocked_no_available_model`), LEVEL 5까지 실패하면 종료 코드 41(`handoff_to_lead`)로 인수를 비우고 작업 상태를 보존합니다. LEVEL 5는 시작 레벨로 지정할 수 없고, 그 레벨의 실패를 보고할 때만 `--level 5 --failures N`으로 넘깁니다. 상위 모델은 대체 모델로도 선택되지 않습니다. 사용량 보고는 Claude Code 세션 로그와 Codex rollout 로그의 모델·토큰·캐시 수치만 집계합니다. 비용 단가는 출처가 확인될 때까지 설정에 넣지 않으며, 그동안 비용은 `not_collected`로, 추천은 성공 1건당 토큰으로 계산합니다.
 
-## Codex 전략
+## Codex·Claude Code 전략
 
-**Luna가 메인과 구현을 맡고, Sol은 승격 조건에서만 진단을 맡는 비용 우선 전략**입니다. Luna를 반복 작업에만 제한하지 않고, 기존 패턴과 계약이 명확한 중간 규모 기능까지 맡깁니다.
-
-| 책임 | 모델 | 초기 추론 수준 |
-| --- | --- | --- |
-| 메인·요구사항·통합·최종 검토 | Luna 계열 최신 캐시 모델 | `high` |
-| 기능 구현·관련 검증 (LEVEL 2) | Luna 계열 최신 캐시 모델 | `high` |
-| 단순 작업·좁은 탐색·정형 변환 (LEVEL 1) | Luna 계열 최신 캐시 모델 | `medium` |
-| 복잡한 개발 (LEVEL 3) | Luna 계열 최신 캐시 모델 | `xhigh` |
-| 승격·고위험 진단 (LEVEL 4) | Sol 계열 최신 캐시 모델 | `high` |
-| 최종 단계 (LEVEL 5, Sol 2회 실패 후) | Astra 계열 최신 캐시 모델 | `high` |
-| 선택적 독립 검토 | 사용 가능한 Claude 모델 | 실제 지원 수준 |
+두 도구에 같은 전략을 씁니다. **기본 모델이 메인과 구현을 맡고, 상위 모델은 승격 조건과 고위험 작업에서만 진단을 맡습니다.**
 
 ```text
-Luna high 메인이 범위·공통 계약·완료 조건 정의
-  → Luna 작업자 구현·검증
+메인이 범위·공통 계약·완료 조건 정의
+  → 작업자가 복잡도에 맞는 레벨로 구현·검증
   → 메인이 diff·검증 근거·통합 동작 검토
 
 같은 원인으로 2회 실패
-  → 한 단계 승격 (Luna medium → high → xhigh → Sol high)
+  → 한 단계 승격 (LEVEL 1 → 2 → 3 → 4)
 
 구조·무결성 위험, 요구사항 모순, 고위험 작업
-  → 바로 Sol high가 진단 (가능하면 구현은 Luna로 복귀)
+  → 바로 LEVEL 4가 진단 (가능하면 구현은 원래 레벨로 복귀)
 
-Sol도 2회 실패
-  → 최종 단계 Astra high, 여기서도 실패하면 사용자 판단
+LEVEL 4도 2회 실패
+  → 최종 단계 LEVEL 5, 여기서도 실패하면 사용자 판단
 ```
 
-Astra는 Sol까지 실패한 경우에만 쓰는 마지막 단계이며 일상 경로가 아닙니다. 작은 작업은 직접 완료하고, Sol이 진단 후 바로 수정하는 편이 싸면 다시 넘기지 않습니다.
+작은 작업은 메인이 직접 끝냅니다. 상위 모델이 진단 후 바로 고치는 편이 싸면 다시 넘기지 않습니다. 해결 뒤 후속 작업은 원래 레벨로 돌아갑니다. 중요한 결정에 다른 계열의 의견이 필요하면 다른 도구에 독립 검토를 맡깁니다.
 
-이 배분의 근거는 Luna의 집중된 작업에 대한 효율성과 6.1 Sol의 복잡한 작업에 대한 역할입니다. 공식 Codex 문서는 Luna의 시작 추론 수준으로 high를 안내합니다. 역할별 담당 범위 확대는 프로젝트에서 평가할 운영 제안이며 Luna가 모든 작업에서 Sol과 같다는 주장은 아닙니다. [공식 모델 안내](https://learn.chatgpt.com/docs/models), [서브에이전트 안내](https://learn.chatgpt.com/docs/agent-configuration/subagents)
+### 적용 위치와 확인
 
-### Codex 적용 위치와 확인
-
-전역 지침은 유효한 `CODEX_HOME`의 `AGENTS.md`, 모델 기본값은 같은 위치의 `config.toml`에 반영합니다. 기본 디렉터리는 `~/.codex`입니다.
-
-기본 설정은 메인 Luna high, 서브에이전트 Luna high이며 단순 작업·조사에는 medium을 명시합니다. 2026-11-06 이전 설치본은 메인이 Sol medium(실제 설정은 Terra medium)이었습니다. 환경이 지원하면 동시 서브에이전트 상한을 3개로 설정합니다. `AGENTS.override.md`, 프로젝트 지침과 사용자 지정 에이전트 설정이 적용을 바꿀 수 있으므로 확인합니다.
-
-파일 수정과 새 세션의 유효 설정 확인은 구분합니다. 현재 메인 모델은 정책 문구만으로 바뀌지 않습니다. [전역 지침 로딩](https://learn.chatgpt.com/docs/agent-configuration/agents-md)
-
-## Claude Code 전략
-
-**Sonnet이 메인과 구현을 맡고, Opus는 승격 조건과 고위험 작업에서만 쓰는 비용 우선 전략**입니다. Haiku는 단순 조회, Fable은 Opus까지 실패한 문제의 최종 단계에 한정합니다.
-
-| 책임 | 모델 계열 | 초기 추론 수준 |
+| 도구 | 전역 지침 | 도구 자체의 모델 설정 |
 | --- | --- | --- |
-| 메인·요구사항·통합·최종 검토 | Sonnet | `medium` |
-| 단순 작업 (LEVEL 1) | Sonnet | `low` |
-| 일반 기능 구현·관련 검증 (LEVEL 2) | Sonnet | `medium` |
-| 복잡한 개발·재현 버그·정밀 검증 (LEVEL 3) | Sonnet | `high` |
-| 파일 탐색·정형 추출·짧은 요약 | Haiku | effort 지정 안 함 |
-| 승격·고위험 진단 (LEVEL 4) | Opus | `high`, 필요 시 `xhigh` |
-| 최종 단계 (LEVEL 5, Opus 2회 실패 후) | Fable | `high` |
-| 선택적 독립 검토 | 사용 가능한 Codex 모델 | 실제 지원 수준 |
+| Codex | `CODEX_HOME`의 `AGENTS.md`(기본 `~/.codex`) | 같은 위치의 `config.toml` |
+| Claude Code | `~/.claude/CLAUDE.md` | `~/.claude/settings.json` |
 
-```text
-Sonnet medium 메인이 범위·공통 계약·완료 조건 정의
-  → Sonnet low/medium/high 작업자 구현·검증 (복잡도에 따라)
-  → 메인이 diff·검증 근거·통합 동작 검토
-
-같은 원인으로 2회 실패
-  → 한 단계 승격 (Sonnet low → medium → high → Opus high)
-
-구조·무결성 위험, 요구사항 모순, 고위험 작업
-  → 바로 Opus high가 진단 (가능하면 구현은 Sonnet으로 복귀)
-
-Opus도 2회 실패
-  → 최종 단계 Fable high, 여기서도 실패하면 사용자 판단
-```
-
-Opus는 진단한 문제를 직접 수정하는 편이 더 싸면 완료까지 맡습니다. 해결 뒤 후속 작업은 Sonnet으로 돌아갑니다. Fable은 출시 순서나 이름만으로 모든 작업에서 우월하다고 가정하지 않으며, Opus까지 실패한 문제에만 쓰는 마지막 단계입니다. 최종 단계에서는 진단과 수정을 함께 맡깁니다(fable-specialist).
-
-### Claude 모델 근거와 기존 전략의 변경
-
-정책은 모델 계열과 추론 수준만 정하고 버전은 적지 않습니다. 정확한 모델 ID는 라우터가 설치된 목록에서 같은 계열의 최신 지원 버전으로 고릅니다. `policy/model-routing.json`의 `id`는 목록을 읽지 못할 때만 쓰는 예비값입니다. [공식 모델 목록](https://platform.claude.com/docs/en/models/overview)
-
-제품의 기본 추론 수준과 관계없이 이 정책의 운영값은 Sonnet을 레벨에 따라 low·medium·high로, Opus는 승격 전용이므로 high로 둡니다. 별칭의 제공자별 해석은 따로 확인합니다. [Claude Code 모델 설정](https://code.claude.com/docs/en/model-config)
-
-단순 작업의 강제 인계와 모호한 재시도 횟수를 없애고, 자문과 실행의 권한을 분리합니다. Codex의 Terra 등 고정 계층 대신 실제 사용 가능한 모델을 확인해 독립 검토를 배정합니다.
-
-### Claude 적용 위치와 에이전트
-
-사용자 지침은 `~/.claude/CLAUDE.md`, 설정은 `~/.claude/settings.json`, 개인 에이전트는 `~/.claude/agents/`에 반영합니다. 실제 설정 디렉터리를 먼저 확인하고 개인 지침의 관리 영역만 갱신합니다.
-
-권장 에이전트는 sonnet-light(low), sonnet-engineer(medium), sonnet-debugger(high), haiku-worker, opus-lead(high 자문), opus-specialist(high 실행), fable-specialist(high, 최종 단계 진단·실행)입니다. 자문은 Read·Grep·Glob만 허용하고 Bash·Edit·Write나 쓰기 MCP 권한을 허용하지 않습니다. 실행자는 승인된 수정·검증에 필요한 도구만 사용합니다. [커스텀 서브에이전트](https://code.claude.com/docs/en/sub-agents)
-
-모델은 지원되는 model 설정, 추론은 현재 버전의 모델별 설정으로 저장합니다. 최상위 effortLevel만으로 최신 모델에 적용된다고 가정하지 않습니다. 조직 정책, 환경 변수와 프로젝트 설정이 이를 덮어쓸 수 있으며 기존 세션 재개·safe/bare 모드는 일반 새 세션과 다를 수 있습니다. CLAUDE.md는 행동 지침이며 모델·권한을 강제하는 설정은 아닙니다. Agent Teams·Ultracode는 설치 과정에서 자동 활성화하지 않습니다. [지침 로딩](https://code.claude.com/docs/en/memory), [설정 우선순위](https://code.claude.com/docs/en/settings)
+스킬은 전역 지침만 설치하고 도구 자체의 모델 설정은 바꾸지 않습니다. 지침은 행동 규칙이며 모델·권한을 강제하지 않습니다. `AGENTS.override.md`, 프로젝트 지침, 조직 정책, 환경 변수가 적용을 바꿀 수 있으므로 새 세션에서 유효 설정을 확인합니다. [Codex 지침 로딩](https://learn.chatgpt.com/docs/agent-configuration/agents-md), [Claude Code 지침 로딩](https://code.claude.com/docs/en/memory), [Claude Code 모델 설정](https://code.claude.com/docs/en/model-config)
 
 ## Paseo 전략
 
@@ -326,17 +266,7 @@ Opus는 진단한 문제를 직접 수정하는 편이 더 싸면 완료까지 �
 
 Root(프로필 `root-orchestrator`)는 사용자 의도와 최종 판단·동시 실행 한도, Coordinator(`project-coordinator`)는 작업 위치·모델 선택·Worker 생성·회수·정산, Worker는 실제 조사·구현·문서·검증을 맡습니다. 각 Task 실행 단위의 Owner는 부모 에이전트 하나이며, Worker는 재위임하지 않습니다(정책 규칙 + Owner의 자식 목록 점검). Codex는 Paseo 도구가 없어 Worker로만 쓰고 Paseo worktree에서 commit하지 않습니다(diff 보고 후 Claude Worker 또는 Owner가 commit). 단일 프로젝트·단일 Worker·짧고 동기적인 저위험 목표는 Root가 Coordinator를 겸할 수 있고, 복수 프로젝트·병렬·장기·고위험 조율에는 Coordinator를 둡니다.
 
-| 역할 | 기본 | 대체 후보 |
-| --- | --- | --- |
-| Root / Coordinator | Sonnet high / Sonnet high | 없음(Paseo 도구가 있는 Claude만) |
-| 좁은 탐색·추출 | Luna medium | Haiku |
-| LEVEL 1 단순 작업·문서·테스트 | Luna medium | Sonnet |
-| LEVEL 2 일반 개발 | Luna high | Sonnet high |
-| LEVEL 3 복잡한 개발 | Sonnet high | Terra high |
-| LEVEL 4 승격·고위험 | Opus high 또는 Sol high | 서로 대체 |
-| LEVEL 5 최종 단계 (LEVEL 4 2회 실패 후) | Fable high | Astra high |
-
-세부 유형은 [공통 작업 유형별 모델 라우팅](docs/task-model-routing.md)의 표를 Orca와 Paseo가 공유합니다(`task_routes`). LEVEL 2는 계수 대상 실패 1회 뒤 두 번째 시도를 Terra high로 보낸다(수평 단계). 프로필의 정본은 `policy/model-routing.json`의 `paseo_profiles`이며 `python3 -B -m ai_policy.paseo check`(읽기 전용)·`sync`(드라이런 기본)로 `~/.paseo/config.json`과 맞춥니다([상세](docs/paseo-model-routing.md) 6절). Owner는 `python3 -B -m ai_policy.routing --host paseo ...` 결과의 `action`을 확인한 뒤 `paseo_create_agent`와 `paseo_profile`로 `create_agent`를 만듭니다. 결과의 요청값과 실제 실행값(확인 방법은 미확인)을 따로 기록합니다. 리뷰어는 구현자와 다른 도구 또는 독립 컨텍스트로 하며, Claude 리뷰어는 `plan` 모드, Codex 리뷰어는 `plan_mode`를 권장하되 **읽기 전용이 강제된다고 주장하지 않고** 리뷰 전후 `git status`·diff 무변경 검사를 필수 증거로 합니다. 쓰기 차단이 필요한 중요 리뷰는 Claude `plan` 모드 리뷰어를 씁니다.
+세부 유형은 [공통 작업 유형별 모델 라우팅](docs/task-model-routing.md)의 표를 Orca와 Paseo가 공유합니다(`task_routes`). LEVEL 2는 계수 대상 실패 1회 뒤 두 번째 시도를 standard 등급의 다른 모델로 보낸다(수평 단계). 프로필의 모델은 이 PC의 배정에서 파생하며 `python3 -B -m ai_policy.paseo check`(읽기 전용)·`sync`(드라이런 기본)로 `~/.paseo/config.json`과 맞춥니다([상세](docs/paseo-model-routing.md) 6절). Owner는 `python3 -B -m ai_policy.routing --host paseo ...` 결과의 `action`을 확인한 뒤 `paseo_create_agent`와 `paseo_profile`로 `create_agent`를 만듭니다. 결과의 요청값과 실제 실행값(확인 방법은 미확인)을 따로 기록합니다. 리뷰어는 구현자와 다른 도구 또는 독립 컨텍스트로 하며, Claude 리뷰어는 `plan` 모드, Codex 리뷰어는 `plan_mode`를 권장하되 **읽기 전용이 강제된다고 주장하지 않고** 리뷰 전후 `git status`·diff 무변경 검사를 필수 증거로 합니다. 쓰기 차단이 필요한 중요 리뷰는 Claude `plan` 모드 리뷰어를 씁니다.
 
 ### 생명주기와 신뢰성
 

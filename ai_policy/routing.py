@@ -5,11 +5,11 @@ import os
 from pathlib import Path
 import re
 
+from . import assignments
 from .bundle import PolicyError
 from .catalogs import (CATALOG_MAX_AGE, claude_version, is_fresh, load_claude_catalog, load_paseo_snapshot, load_pins, model_family,
                        record_resolutions, snapshot_ids)
 
-DEFAULT_CONFIG=Path(__file__).resolve().parent.parent/'policy'/'model-routing.json'
 REQUIRED=('models','codex_model_families','hosts','roles','levels','task_types','escalation','fallbacks','limits')
 PRESERVE={'retry','escalate','handoff_to_lead','blocked_no_available_model','blocked_no_independent_reviewer','retry_same_model_preserve_state'}
 
@@ -32,15 +32,13 @@ def _families(value, error):
     if any(x not in FAMILIES+('both',) for x in items): raise PolicyError(error)
     return set(FAMILIES) if 'both' in items else set(items)
 
-def _unique(pairs):
-    keys=[k for k,_ in pairs]
-    if len(keys)!=len(set(keys)): raise ValueError('duplicate_key')
-    return dict(pairs)
-
 def load_config(path=None):
-    try:
-        c=json.loads(Path(path or DEFAULT_CONFIG).read_text(encoding='utf-8'), object_pairs_hook=_unique)
-    except (OSError, ValueError): _bad()
+    """The repository's rules joined with this machine's assignments. A file that carries its own rules is read as it is."""
+    try: data=assignments.read(path or assignments.assignments_path())
+    except FileNotFoundError: raise PolicyError(assignments.MISSING if path is None else 'routing_config_invalid')
+    return check_config(data if assignments.is_complete(data) else assignments.merge(assignments.load_rules(), data))
+
+def check_config(c):
     if not isinstance(c, dict) or c.get('schema')!=1 or any(not isinstance(c.get(k), dict) for k in REQUIRED): _bad()
     for m in c['models'].values():
         if not isinstance(m, dict) or not all(k in m for k in ('tool','id','tier','efforts','enabled')): _bad()
@@ -503,7 +501,7 @@ def main(argv=None):
     p.add_argument('--model-catalog', help='Codex model cache JSON; defaults to CODEX_HOME/models_cache.json')
     p.add_argument('--resolve-family', help='Resolve a project-selected Codex family without changing its tier or effort')
     p.add_argument('--effort', choices=('low','medium','high','xhigh','max','ultra'))
-    p.add_argument('--config')
+    p.add_argument('--config', help='assignments JSON; defaults to ~/.config/ai-agent-policy/model-policy/assignments.json')
     p.add_argument('--claude-catalog', help='Claude model catalog JSON; defaults to the newest Claude Code model cache')
     p.add_argument('--paseo-models', help='Paseo model snapshot JSON; defaults to the one written by model-policy scan')
     p.add_argument('--pins', help='User version pins JSON; defaults to ~/.config/ai-agent-policy/model-policy/pins.json')

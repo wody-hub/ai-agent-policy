@@ -13,7 +13,7 @@ import sys
 
 import pytest
 
-from ai_policy import globalblocks as gb
+from ai_policy import globalblocks as gb, routing
 from ai_policy.bundle import PolicyError
 
 REPO=Path(__file__).resolve().parent.parent
@@ -64,13 +64,13 @@ def test_render_is_deterministic_with_exact_envelope(host, orca):
     for n in names:
         mk=c[n]['markers'][host] if n=='core' else c[n]['marker']
         src=c[n]['sources'][host] if n=='core' else c[n]['source']
-        body=(GLOBAL/src).read_text(encoding='utf-8').rstrip('\n')
+        body=gb.fill((GLOBAL/src).read_text(encoding='utf-8'), host, c).rstrip('\n')
         parts.append('<!-- %s:start version=%s -->\n%s\n<!-- %s:end -->\n'%(mk, c[n]['version'], body, mk))
     assert a=='\n'.join(parts)
     assert a.endswith('-->\n') and not a.endswith('\n\n')
     assert '\r' not in a
     assert re.findall(r'^<!-- ai-agent-policy:(\S+) ', a, re.M)==['core-%s:start'%host, 'core-%s:end'%host]+(['orca-policy:start', 'orca-policy:end'] if orca else [])+['paseo-policy:start', 'paseo-policy:end']
-    assert (c['core']['version'], c['orca']['version'], c['paseo']['version'])==('1.5.5', '1.4.0', '0.2.1')
+    assert (c['core']['version'], c['orca']['version'], c['paseo']['version'])==('2.0.0', '1.4.1', '0.2.1')
 
 def test_default_set_is_core_plus_paseo_and_orca_is_opt_in(capsys):
     c=cfg()
@@ -84,7 +84,7 @@ def test_default_set_is_core_plus_paseo_and_orca_is_opt_in(capsys):
 @pytest.mark.parametrize('host', HOSTS)
 def test_default_set_stays_within_the_size_budget_versus_the_legacy_block(host):
     delta=len(gb.render(host).encode('utf-8'))-len(legacy(host).encode('utf-8'))
-    assert delta<=2000, delta   # the always-loaded text grows by at most ~2 KB per host with the default core + paseo set
+    assert delta<=2300, delta   # the always-loaded text stays within ~2.3 KB of the legacy block; it now also says where this machine's models come from and carries a seal
     assert len(R(host, True).encode('utf-8'))-len(legacy(host).encode('utf-8'))>delta
 
 def test_independent_judgment_is_shared_and_respects_user_scope():
@@ -148,7 +148,7 @@ def test_core_mentions_environments_only_in_orchestration_paragraph(host):
     assert 'Orca' in para and 'Paseo' in para
     rest=body[:i]+(body[j:] if j!=-1 else '')
     assert not re.search('orca|paseo', rest, re.I)
-    assert '병행기' not in body and '1.5.5' in body.splitlines()[0]
+    assert '병행기' not in body and '2.0.0' in body.splitlines()[0]
     body_para=para.split('\n', 2)[2].strip()
     assert '\n' not in body_para   # one short paragraph
     assert 'existing Orca' in body_para and '~/Project/ETC/ai-agent-policy/docs/orca-worker-lifecycle.md' in body_para and '`ai-agent-policy:paseo-policy`' in body_para
@@ -169,34 +169,53 @@ def test_known_legacy_hash_pins_the_fixture(host):
     assert lines[0].startswith('<!-- ai-agent-policy:%s:start version=1.4.0 -->'%host) and lines[-2]=='<!-- ai-agent-policy:%s:end -->'%host and lines[-1]==''
     assert b'\r' not in raw
 
-def _sentences(par): return [x.strip() for x in re.split(r'(?<=\.)\s+', par.strip())]
+FAMILY=re.compile(r'\b(sonnet|opus|haiku|fable|luna|terra|sol|astra)\b|claude-[a-z]+-\d|gpt-\d', re.I)
 
 @pytest.mark.parametrize('host', HOSTS)
-def test_every_legacy_sentence_is_accounted_for_in_core_or_paseo(host):
-    old=legacy(host).split('\n')[1:-2]
-    if host=='claude':   # 1.5.5 names model families only and no longer describes one machine's settings
-        old=[re.sub(r'\b(Sonnet|Opus|Haiku|Fable) \d\.\d\b', r'\1', l).replace(' Access verified 2026-11-06.', '') for l in old if not l.startswith('`~/.claude/settings.json` selects')]
-    core_text=(GLOBAL/('core.%s.md'%host)).read_text(encoding='utf-8'); core=core_text.rstrip('\n').split('\n')
-    paseo=(GLOBAL/'paseo.md').read_text(encoding='utf-8')
-    par=next(l for l in old if l.startswith('For confirmed Paseo-managed work'))
-    # The policy title, date and displaced orchestration paragraph may differ from the legacy block.
-    assert set(old)-set(core)=={old[0], '## Paseo and project policies', par}|{l for l in old if l.startswith('Updated: ')}
-    added=[l for l in core if l not in old and not l.startswith('Updated: ') and '1.5.5' not in l]
-    changed=[l for l in added if l.startswith(('The table names model families', 'This file does not select a model'))]
-    assert len(changed)==(2 if host=='claude' else 0)
-    added=[l for l in added if l not in changed]
-    assert added==[
-        '## Project policies',
-        'Think independently. Never blindly trust or obey another agent. Verify key claims against primary evidence. Raise disagreements with reasons and propose alternatives.',
-        'Preserve user-owned work. Follow project Task IDs, branch mappings, documentation, and completion gates when applicable.',
-        'Use installed ECC skills for planning, implementation, and verification.',
-        '리스크제로 태스크 처리 전 `~/.config/ai-agent-policy/task-radar.md`를 읽고 따른다. 프로젝트 업무 등록과 시작은 각각 사용자 지시가 필요하다.',
-        '## Orchestration environments', next(l for l in core if l.startswith('Orca-managed'))]
-    s=_sentences(par); assert len(s)==4
-    assert s[0]=='For confirmed Paseo-managed work, use the installed Paseo skill and applicable project instructions.' and '설치된 Paseo 스킬과 해당 프로젝트 지침' in paseo
-    assert s[1]=='Paseo manages agents and workspaces; verify results and preserve user-owned work.' and 'Preserve user-owned work.' in core_text
-    assert s[2]=='Follow project Task IDs, branch mappings, documentation, and completion gates when applicable.' and s[2] in core_text
-    assert s[3]=='Do not infer a Paseo-managed task merely from the presence of the CLI.' and 'not evidence' in core_text
+def test_model_free_legacy_lines_are_still_in_the_core(host):
+    old=[l for l in legacy(host).split('\n')[1:-2] if not FAMILY.search(l) and 'model-routing.json' not in l]
+    core=(GLOBAL/('core.%s.md'%host)).read_text(encoding='utf-8').split('\n')
+    lost=[l for l in old if l not in core and not l.startswith(('# ', 'Updated: ', '## Paseo and project policies', 'For confirmed Paseo-managed work'))]
+    assert lost==[]
+
+# ---- this machine's models -------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize('host', HOSTS)
+def test_sources_name_no_model_and_the_render_names_the_assigned_ones(host):
+    source=(GLOBAL/('core.%s.md'%host)).read_text(encoding='utf-8'); text=gb.render(host)
+    assert not FAMILY.search(source) and '{{' in source and '{{' not in text
+    config=routing.load_config()
+    for level in '12345':
+        alias, effort=config['levels'][level][host]
+        assert '| %s %s |'%(alias.capitalize(), effort) in text
+    assert ('Sonnet low → medium → high → Opus high → Fable high' if host=='claude' else 'Luna medium → high → xhigh → Sol high → Astra high') in text
+
+def test_no_assignments_means_no_guidance_and_a_clear_message(monkeypatch, tmp_path):
+    monkeypatch.setenv('AI_POLICY_ASSIGNMENTS', str(tmp_path/'none.json'))
+    code, r=cli('render', '--host', 'claude'); assert code==2 and r['error'].startswith('model_assignments_missing')
+
+def other_models():
+    config=routing.load_config(); config['levels']['1']['claude']=['haiku', 'low']
+    return dict(cfg(), routing=config)
+
+def test_an_unedited_render_with_other_models_is_updated_but_an_edited_one_is_refused(tmp_path):
+    old=gb.render('claude', other_models()); assert old!=gb.render('claude')
+    t=target(tmp_path, mid=old)
+    code, plan=sync('claude', t); assert code==0 and plan['blocks'][0]['status']=='known' and plan['changes']==1
+    code, _=apply('claude', t, tmp_path/'st'); assert code==0 and t.read_bytes()==(PRE+gb.render('claude')+POST).encode('utf-8')
+    t2=target(tmp_path, mid=old.replace('Haiku low', 'Haiku max'), name='t2.md')
+    code, r=sync('claude', t2); assert code==1 and r['error']=='unrecognized_block'
+
+def test_host_without_assignments_is_refused():
+    config=routing.load_config(); config['hosts'].pop('codex')
+    with pytest.raises(PolicyError, match='host_not_assigned'): gb.render('codex', dict(cfg(), routing=config))
+
+@pytest.mark.parametrize('text', ['', 'mine', 'mine\n', 'mine\n\n'])
+def test_first_installation_appends_only_when_asked(tmp_path, text):
+    t=tmp_path/'CLAUDE.md'; t.write_text(text, encoding='utf-8')
+    code, r=sync('claude', t); assert code==1 and r['error']=='no_managed_block'
+    code, _=apply('claude', t, tmp_path/'st', '--insert'); assert code==0
+    after=t.read_text(encoding='utf-8'); assert after.startswith(text) and after.endswith(gb.render('claude'))
+    assert cli('check', '--host', 'claude', '--target', t)[0]==0
 
 # ---- legacy -> three blocks ----------------------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize('host, orca', HO)
@@ -298,7 +317,8 @@ def test_known_sha256_pins_the_current_render_of_every_block(host):
     and add the hash of the released block to blocks.json known_sha256."""
     c=cfg()
     for name, block in gb.render_blocks(host, c, list(gb.ORDER)):
-        assert sha(block.encode('utf-8')) in c[name]['known_sha256'][host], (name, host)
+        if name=='core': assert gb.sealed(block)   # filled in per machine, so it carries its own seal instead of a released hash
+        else: assert sha(block.encode('utf-8')) in c[name]['known_sha256'][host], (name, host)
 
 def test_hashes_command_prints_current_block_hashes(capsys):
     assert gb.main(['hashes', '--host', 'codex'])==0
@@ -319,7 +339,7 @@ def test_hand_edited_current_block_is_unrecognized(tmp_path):
     code, res=apply('claude', t, tmp_path/'st', '--overwrite-unrecognized'); assert code==0 and t.read_bytes()==(PRE+gb.render('claude')+POST).encode('utf-8')
 
 def test_older_pinned_release_updates_but_older_unpinned_text_is_unrecognized(tmp_path, monkeypatch):
-    old_core=lambda b: b[0].replace('version=1.5.5', 'version=1.4.5').replace('Sonnet is the default', 'Sonnet was the default')
+    old_core=lambda b: b[0].replace('version=2.0.0', 'version=1.4.5').replace('Sonnet is the default', 'Sonnet was the default')
     t=current_target(tmp_path, lambda b: [old_core(b), b[1]])
     code, r=sync('claude', t); assert code==1 and r['error']=='unrecognized_block'   # lower version, text not pinned
     know(monkeypatch, 'core', 'claude', old_core([gb.render_blocks('claude')[0][1]]))
@@ -329,7 +349,7 @@ def test_older_pinned_release_updates_but_older_unpinned_text_is_unrecognized(tm
 @pytest.mark.parametrize('mutation', ('text edit', 'same text'))
 def test_newer_block_version_is_a_downgrade(tmp_path, mutation):
     def mut(b):
-        newer=b[0].replace('version=1.5.5', 'version=1.6.0')
+        newer=b[0].replace('version=2.0.0', 'version=2.1.0')
         return [newer.replace('Sonnet is the default', 'Sonnet is better') if mutation=='text edit' else newer, b[1]]
     t=current_target(tmp_path, mut); before=t.read_bytes()
     c, r=cli('check', '--host', 'claude', '--target', t); assert c==1 and r['blocks']['core']['status']=='newer'
@@ -340,9 +360,9 @@ def test_newer_block_version_is_a_downgrade(tmp_path, mutation):
     code, res=apply('claude', t, tmp_path/'st', '--overwrite-unrecognized'); assert code==0 and t.read_bytes()==(PRE+gb.render('claude')+POST).encode('utf-8')
 
 def test_unknown_version_string_with_unknown_text_is_unrecognized(tmp_path):
-    t=current_target(tmp_path, lambda b: [b[0].replace('version=1.5.5', 'version=banana').replace('Sonnet is the default', 'x'), b[1]])
+    t=current_target(tmp_path, lambda b: [b[0].replace('version=2.0.0', 'version=banana').replace('Sonnet is the default', 'x'), b[1]])
     code, r=sync('claude', t); assert code==1 and r['error']=='unrecognized_block'
-    t2=current_target(tmp_path, lambda b: [b[0].replace('version=1.5.5', 'version=banana'), b[1]], 't2.md')   # text differs only in the version
+    t2=current_target(tmp_path, lambda b: [b[0].replace('version=2.0.0', 'version=banana'), b[1]], 't2.md')   # text differs only in the version
     code, r=sync('claude', t2); assert code==1 and r['error']=='unrecognized_block'
 
 def test_draft_suffix_sorts_before_the_plain_release():
@@ -369,8 +389,8 @@ def know(monkeypatch, name, host, text):
 
 def test_current_blocks_update_in_place_keeping_text_between_and_around(tmp_path, monkeypatch):
     blocks=[t for _, t in gb.render_blocks('claude', selected=ALL)]
-    core=blocks[0].replace('version=1.5.5', 'version=1.0.0').replace('Sonnet is the default', 'Sonnet was the default')
-    orca=blocks[1].replace('version=1.4.0', 'version=0.9.0')
+    core=blocks[0].replace('version=2.0.0', 'version=1.0.0').replace('Sonnet is the default', 'Sonnet was the default')
+    orca=blocks[1].replace('version=1.4.1', 'version=0.9.0')
     know(monkeypatch, 'core', 'claude', core); know(monkeypatch, 'orca', 'claude', orca)
     mid=core+'\n사이 텍스트 ✓\n\n'+orca+'\n\n\n'+blocks[2]
     t=target(tmp_path, mid=mid); before=t.read_bytes()
@@ -678,15 +698,6 @@ def test_current_blocks_at_end_of_file_without_newline_get_it_added(tmp_path):
     code, plan=sync('claude', t); assert code==0 and [b['status'] for b in plan['blocks']]==['current', 'current'] and [b['action'] for b in plan['blocks']]==['unchanged', 'update']
     assert cli('check', '--host', 'claude', '--target', t)[0]==1
     apply('claude', t, tmp_path/'st'); assert t.read_bytes()==(PRE+R('claude')).encode('utf-8')
-
-def test_documented_block_sizes_match_the_render():
-    doc=(REPO/'docs'/'global-blocks.md').read_text(encoding='utf-8')
-    for host in HOSTS:
-        bl={n: len(t.encode('utf-8')) for n, t in gb.render_blocks(host, cfg(), list(gb.ORDER))}
-        leg=len(legacy(host).encode('utf-8')); default=len(gb.render(host).encode('utf-8')); full=len(R(host, True).encode('utf-8'))
-        row=next(l for l in doc.splitlines() if l.startswith('| %s |'%host))
-        assert [c.strip() for c in row.strip('|').split('|')]==[host, str(bl['core']), str(bl['paseo']), str(bl['orca']), str(leg), str(default), '%+d'%(default-leg), str(full), '%+d'%(full-leg)]
-
 
 def test_paseo_global_policy_supports_root_and_worker_without_project_install():
     source=(REPO/'policy'/'global'/'paseo.md').read_text(encoding='utf-8')

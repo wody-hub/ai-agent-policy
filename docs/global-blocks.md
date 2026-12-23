@@ -6,8 +6,8 @@ Claude Code `~/.claude/CLAUDE.md`와 Codex `~/.codex/AGENTS.md`의 전역 지침
 
 | 블록 | 마커 | 버전 | 성격 | 기본 설치 |
 | --- | --- | --- | --- | --- |
-| core | `ai-agent-policy:core-claude` / `ai-agent-policy:core-codex` | 1.5.5 | 호스트 중립 모델 라우팅(호스트별 `core.claude.md`, `core.codex.md`) | 예 |
-| orca | `ai-agent-policy:orca-policy` | 1.4.0 (동결) | Orca 방식, 병행기·보관 (두 호스트 공통 `orca.md`) | 아니오 (`--with-orca`) |
+| core | `ai-agent-policy:core-claude` / `ai-agent-policy:core-codex` | 2.0.0 | 호스트 중립 모델 라우팅(호스트별 `core.claude.md`, `core.codex.md`) | 예 |
+| orca | `ai-agent-policy:orca-policy` | 1.4.1 (동결) | Orca 방식, 병행기·보관 (두 호스트 공통 `orca.md`) | 아니오 (`--with-orca`) |
 | paseo | `ai-agent-policy:paseo-policy` | 0.2.1 | Paseo 방식, 짧은 게이트·역할·Human Gate (두 호스트 공통 `paseo.md`) | 예 |
 
 **기본 설치는 core + paseo**다(`blocks.json`의 `hosts.<host>.default_blocks`). 항상 로드되는 텍스트(토큰 비용)를 줄이기 위해 Orca 블록은 저장소 원본으로만 두고 기본으로 반영하지 않는다. 진행 중인 Orca Run은 프로젝트 수준 Orca 정책과 `docs/orca-worker-lifecycle.md`를 따른다. 필요하면 `--with-orca`로 core, orca, paseo 세 블록을 모두 관리한다.
@@ -20,28 +20,19 @@ Claude Code `~/.claude/CLAUDE.md`와 Codex `~/.codex/AGENTS.md`의 전역 지침
 
 Claude와 Codex 모두 총괄·작업자·검토자 역할에서 독립적으로 판단한다. 다른 에이전트의 보고를 바탕으로 핵심 주장과 실행 범위를 원본 근거에 대조한다. 판단이 다르면 근거와 대안을 제시한다. [Paseo에서 역할별로 확인할 사항](../policy/paseo-common.md#독립-판단)을 참고한다. 기존 세션에 지침이 즉시 바뀐다고 가정하지 않는다.
 
-### 모델 버전 (코어 1.5.5)
+### 모델 배정은 PC마다 채운다 (코어 2.0.0)
 
-Claude 코어 지침은 모델 계열과 추론 수준만 적고 버전은 적지 않는다. 정확한 ID는 라우터가 정한다. 설치되지 않았을 수 있는 에이전트와 특정 PC의 설정을 전제로 한 설명도 뺐다. Codex 코어는 버전 표시만 바뀐다.
+코어 원본에는 모델 이름이 없다. `{{default}}`, `{{main}}`, `{{level1}}`~`{{level5}}`, `{{lookup}}`, `{{path}}` 자리를 이 PC의 배정 파일(`~/.config/ai-agent-policy/model-policy/assignments.json`)로 채워 넣는다. 배정이 없으면 렌더링하지 않고 오류를 낸다. 배정은 [`model-policy-update` 스킬](../skills/model-policy-update/SKILL.md)이 만들고, 승인하면 배정과 전역 지침을 함께 설치한다.
 
-### 크기
-
-렌더링된 블록의 바이트 크기(마커 줄 포함)와 legacy 블록 대비 증감이다. 블록 사이 빈 줄 1바이트를 포함한다.
-
-| 호스트 | core | paseo | orca | legacy | 기본(core+paseo) | 기본 증감 | `--with-orca` | `--with-orca` 증감 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| claude | 7729 | 1357 | 3115 | 7217 | 9087 | +1870 | 12203 | +4986 |
-| codex | 7934 | 1357 | 3115 | 7337 | 9292 | +1955 | 12408 | +5071 |
-
-`tests/test_global_blocks.py`가 기본 묶음의 증감이 2000바이트를 넘지 않는지 검사한다.
+채운 텍스트는 PC마다 다르므로 블록 끝에 본문의 sha256(`<!-- rendered-body-sha256: … -->`)을 적는다. 이 값이 본문과 맞으면 도구가 만든 블록으로 보고, 맞지 않으면 손으로 고친 것으로 보아 `unrecognized_block`으로 거부한다. 실수로 고친 것을 알아보기 위한 값이며 보안 서명은 아니다.
 
 ## 원본과 렌더링
 
-원본은 `policy/global/`에 있다: `core.claude.md`, `core.codex.md`, `orca.md`, `paseo.md`, 그리고 버전·마커·원본 파일·호스트별 기본 블록·알려진 sha256을 담은 `blocks.json`. 렌더링은 결정적이다: 마커 시작 줄 + 본문(끝의 줄바꿈 제거) + 마커 끝 줄, 블록 사이는 빈 줄 하나, 마지막 끝 마커 뒤에 빈 줄은 없다. 같은 원본은 항상 같은 바이트를 만든다.
+원본은 `policy/global/`에 있다: `core.claude.md`, `core.codex.md`, `orca.md`, `paseo.md`, 그리고 버전·마커·원본 파일·호스트별 기본 블록·알려진 sha256을 담은 `blocks.json`. 렌더링은 결정적이다: 마커 시작 줄 + 본문(끝의 줄바꿈 제거) + 마커 끝 줄, 블록 사이는 빈 줄 하나, 마지막 끝 마커 뒤에 빈 줄은 없다. 같은 원본과 같은 배정은 항상 같은 바이트를 만든다.
 
 ### 알려진 해시와 릴리스
 
-`blocks.json`의 `known_sha256`은 legacy 블록(호스트별)과, 새 블록마다 호스트별로 릴리스된 블록 텍스트(시작 마커 줄부터 끝 마커 줄까지)의 sha256 목록이다. 원본 텍스트를 바꾸면 `python3 -B -m ai_policy.globalblocks hashes --host <host>`로 해시를 출력해 릴리스한 해시를 추가해야 하며, 현재 렌더의 해시가 목록에 없으면 테스트가 실패한다.
+`blocks.json`의 `known_sha256`은 legacy 블록(호스트별)과, 새 블록마다 호스트별로 릴리스된 블록 텍스트(시작 마커 줄부터 끝 마커 줄까지)의 sha256 목록이다. 원본 텍스트를 바꾸면 `python3 -B -m ai_policy.globalblocks hashes --host <host>`로 해시를 출력해 릴리스한 해시를 추가해야 하며, 현재 렌더의 해시가 목록에 없으면 테스트가 실패한다. 배정으로 채우는 코어 2.0.0부터는 목록 대신 블록 끝의 sha256을 본다.
 
 대상 파일의 새 블록은 다음과 같이 판정한다: 현재 렌더와 같으면 그대로, 목록에 있는 이전 릴리스이면 제자리 갱신, 목록에 없으면(손으로 고쳤거나 이전 릴리스인데 해시가 없으면) `unrecognized_block`, 블록의 `version`이 이 도구의 버전보다 새로우면 `downgrade_block`으로 거부한다. 두 거부는 내용을 확인한 뒤에만 `--overwrite-unrecognized`로 넘긴다.
 
@@ -66,7 +57,7 @@ python3 -B -m ai_policy.globalblocks restore --target ~/.claude/CLAUDE.md --back
 
 ## 영역 판정과 거부
 
-대상 파일에서 (a) 해당 호스트의 legacy 블록이 정확히 하나이고 새 블록이 없으면 그 자리를 선택한 블록 묶음으로 교체하고, (b) 선택한 새 블록이 각각 한 번씩 순서대로 있으면 각 블록을 제자리에서 갱신한다. 영역 밖은 바이트 그대로이며 쓰기 전에 도구가 이를 단언한다. 그 외는 쓰지 않고 거부한다: 관리 블록 없음(`no_managed_block`, 자동 삽입 없음), 새 블록과 legacy 혼재·선택한 블록 일부만 설치(`partial_install`), 선택하지 않은 이 도구의 블록이 있음(`unexpected_block`: `--with-orca`를 주거나 restore로 되돌린다), 다른 호스트의 core 마커(`host_mismatch`), 중복·중첩·짝이 안 맞는·순서가 바뀐·형식이 잘못된 마커, 다른 블록의 마커를 품은 블록, CRLF·UTF-8이 아닌 파일, 심볼릭 링크·하드링크·일반 파일이 아닌 대상, 8 MiB 초과.
+대상 파일에서 (a) 해당 호스트의 legacy 블록이 정확히 하나이고 새 블록이 없으면 그 자리를 선택한 블록 묶음으로 교체하고, (b) 선택한 새 블록이 각각 한 번씩 순서대로 있으면 각 블록을 제자리에서 갱신한다. 영역 밖은 바이트 그대로이며 쓰기 전에 도구가 이를 단언한다. 그 외는 쓰지 않고 거부한다: 관리 블록 없음(`no_managed_block`, `--insert`를 주면 파일 끝에 추가), 새 블록과 legacy 혼재·선택한 블록 일부만 설치(`partial_install`), 선택하지 않은 이 도구의 블록이 있음(`unexpected_block`: `--with-orca`를 주거나 restore로 되돌린다), 다른 호스트의 core 마커(`host_mismatch`), 중복·중첩·짝이 안 맞는·순서가 바뀐·형식이 잘못된 마커, 다른 블록의 마커를 품은 블록, CRLF·UTF-8이 아닌 파일, 심볼릭 링크·하드링크·일반 파일이 아닌 대상, 8 MiB 초과.
 
 블록 묶음을 바꾸는 일은 지원하지 않는다: `--with-orca`로 설치한 파일에 기본 묶음으로 sync하면 `unexpected_block`, 기본으로 설치한 파일에 `--with-orca`로 sync하면 `partial_install`로 거부한다. restore로 이전 백업으로 돌아간 뒤 원하는 묶음으로 다시 sync한다.
 
@@ -108,7 +99,7 @@ Codex와 Claude Code의 전역 블록은 아래 마이그레이션 절차로 갱
 - 세션 시작 훅이나 자동 실행을 만들지 않는다. 사람이 드라이런과 해시를 확인해 실행한다.
 - 설치 어댑터·bundle 매니페스트와 연결하지 않는다(`policy/bundle.json`, `policy/paseo-bundle.json`은 소유자가 따로 재생성한다).
 - 실행 중인 세션의 지침을 바꾸지 않는다.
-- 관리 마커가 없는 파일에는 블록을 자동으로 삽입하지 않는다.
+- 관리 마커가 없는 파일에는 `--insert`를 줄 때만 블록을 추가한다. 스킬의 첫 설치가 이 방식을 쓰며 기존 내용은 그대로 둔다.
 - 파일 잠금은 사용하지 않는다. 마지막 sha256 재확인과 `os.replace` 사이에 아주 짧은 경쟁 구간이 남아 있어, 그 사이에 다른 프로그램이 같은 파일을 고치면 그 변경이 백업에만 남을 수 있다(백업은 교체 직전 원본이다).
 - 하드링크된 대상(링크 수 > 1)은 쓰기·복원을 `target_hardlinked`로 거부한다(교체가 다른 링크를 떼어 놓기 때문). 읽기 전용 `check`는 허용한다.
 

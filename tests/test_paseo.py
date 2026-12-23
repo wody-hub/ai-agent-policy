@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from ai_policy import paseo, routing
 from ai_policy.bundle import PolicyError
 
-BASE=json.loads(routing.DEFAULT_CONFIG.read_text())
+BASE=routing.load_config()
 # Checked-in copy of the live profile values and notes; the real ~/.paseo is never read by tests.
 LIVE_ROWS=json.loads((Path(__file__).parent/'fixtures'/'paseo_live_profiles.json').read_text(encoding='utf-8'))
 LIVE=[(x['id'],x['provider'],x['model'],x['modeId'],x['thinkingOptionId']) for x in LIVE_ROWS]
