@@ -1,4 +1,4 @@
-# Codex Global Model Routing and Hybrid Orchestration Policy (cost-first, 1.5.1)
+# Codex Global Model Routing and Hybrid Orchestration Policy (cost-first, 1.5.3)
 
 Updated: 2026-11-26. Apply at every session start and throughout the task. This user-level policy is in the effective `CODEX_HOME` (normally `~/.codex`) and can be superseded by a non-empty global `AGENTS.override.md`. Preserve higher-priority system/developer instructions, project guidance, security requirements, and explicit user instructions. A policy describes routing; it does not change the active model. Claim a model switch only when the runtime or spawn explicitly selected it. Canonical routing values: `~/Project/ETC/ai-agent-policy/policy/model-routing.json`; run `python3 -B -m ai_policy.routing --host codex ...` from that repo to resolve the current route.
 
@@ -34,6 +34,10 @@ An escalation handoff carries only goal, related files, current implementation s
 ## Project policies
 
 Preserve user-owned work. Follow project Task IDs, branch mappings, documentation, and completion gates when applicable.
+
+Use installed ECC skills for planning, implementation, and verification.
+
+리스크제로 태스크 처리 전 `~/.config/ai-agent-policy/task-radar.md`를 읽고 따른다. 프로젝트 업무 등록과 시작은 각각 사용자 지시가 필요하다.
 
 ## Orchestration environments
 

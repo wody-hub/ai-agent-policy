@@ -63,6 +63,8 @@
 
 이 본문은 다음을 복사하거나 대체하지 않는다: 프로젝트 Gitflow·작업 위치 매핑, project-task-policy(Task 등록·연결표·문서 커밋), Human Gate 표, 운영 반영 완료 정의, Kanban 규칙, 장시간 실행 프로세스·로그 규칙, 기본 스킬 경로. 설치 요청·Paseo 에이전트 생성·권한 승인은 운영 실행·배포·통합 브랜치 병합·worktree 삭제(`archive_workspace` 포함)의 포괄 승인이 아니다. Paseo 특유 행위 중 **relay 사용 여부(켜기·유지·끄기)**, 비밀번호·CORS 변경, 플러그인 설치, schedule 생성, 권한 모드 상향, `archive_workspace`는 Human Gate 항목으로 사용자 결정을 받는다(사용자 결정 2026-11-25, migration design Q9: 권장안 수용).
 
+리스크제로의 Task Radar 업무는 [Task Radar 공통 정책](task-radar.md)을 따른다. Claude·Codex의 사용자 지정 세션 역할, 프로젝트 업무 등록·시작, 일반 태스크의 하위 연결과 업무 워크트리 재사용은 그 정책에서 정한다.
+
 ## 8. 보고
 
 완료 보고는 데몬 프로토콜의 접두어 메시지(§5)에 변경 파일, 실제 실행한 검증 명령과 결과, 통합 근거, Worker 정산·정리 상태, 요청 대비 확인된 model·thinking, 미확인 항목과 남은 위험을 담는다. Codex Worker는 commit하지 않았음과 diff를 함께 보고한다(§2). 실행하지 않았거나 실패한 검사를 성공으로 보고하지 않는다. 수락·시작·실행 중·검토 대기·완료·실패·미확인을 구분한다.

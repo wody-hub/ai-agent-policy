@@ -6,9 +6,9 @@ Claude Code `~/.claude/CLAUDE.md`와 Codex `~/.codex/AGENTS.md`의 전역 지침
 
 | 블록 | 마커 | 버전 | 성격 | 기본 설치 |
 | --- | --- | --- | --- | --- |
-| core | `ai-agent-policy:core-claude` / `ai-agent-policy:core-codex` | 1.5.1 | 호스트 중립 모델 라우팅(호스트별 `core.claude.md`, `core.codex.md`) | 예 |
+| core | `ai-agent-policy:core-claude` / `ai-agent-policy:core-codex` | 1.5.3 | 호스트 중립 모델 라우팅(호스트별 `core.claude.md`, `core.codex.md`) | 예 |
 | orca | `ai-agent-policy:orca-policy` | 1.4.0 (동결) | Orca 방식, 병행기·보관 (두 호스트 공통 `orca.md`) | 아니오 (`--with-orca`) |
-| paseo | `ai-agent-policy:paseo-policy` | 0.2.0 | Paseo 방식, 짧은 게이트·역할·Human Gate (두 호스트 공통 `paseo.md`) | 예 |
+| paseo | `ai-agent-policy:paseo-policy` | 0.2.1 | Paseo 방식, 짧은 게이트·역할·Human Gate (두 호스트 공통 `paseo.md`) | 예 |
 
 **기본 설치는 core + paseo**다(`blocks.json`의 `hosts.<host>.default_blocks`). 항상 로드되는 텍스트(토큰 비용)를 줄이기 위해 Orca 블록은 저장소 원본으로만 두고 기본으로 반영하지 않는다. 진행 중인 Orca Run은 프로젝트 수준 Orca 정책과 `docs/orca-worker-lifecycle.md`를 따른다. 필요하면 `--with-orca`로 core, orca, paseo 세 블록을 모두 관리한다.
 
@@ -22,8 +22,8 @@ Claude Code `~/.claude/CLAUDE.md`와 Codex `~/.codex/AGENTS.md`의 전역 지침
 
 | 호스트 | core | paseo | orca | legacy | 기본(core+paseo) | 기본 증감 | `--with-orca` | `--with-orca` 증감 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| claude | 7540 | 1259 | 3115 | 7217 | 8800 | +1583 | 11916 | +4699 |
-| codex | 7660 | 1259 | 3115 | 7337 | 8920 | +1583 | 12036 | +4699 |
+| claude | 7796 | 1357 | 3115 | 7217 | 9154 | +1937 | 12270 | +5053 |
+| codex | 7916 | 1357 | 3115 | 7337 | 9274 | +1937 | 12390 | +5053 |
 
 `tests/test_global_blocks.py`가 기본 묶음의 증감이 2000바이트를 넘지 않는지 검사한다.
 
@@ -67,6 +67,18 @@ legacy 블록의 sha256이 `blocks.json`의 `known_sha256`에 없으면(손으�
 ## 2026-11-26 적용 범위 보정
 
 코어 1.5.1과 Paseo 0.2.0은 전역 정책을 프로젝트별로 재설치해야 한다는 기존 조건을 제거한다. Root는 사용자의 명시적 Paseo 업무 요청과 세션을, Worker는 부모 배정과 라벨을 근거로 확인한다. 프로젝트별 지침은 필요한 경우 별도로 전달하며, 기존 Orca 설치 조건은 유지한다. 기존 1.5.0/0.1.1-draft 블록의 해시는 갱신을 위해 계속 보존한다.
+
+## Task Radar 공통 정책
+
+[Task Radar 정책 원본](../policy/task-radar.md)을 바꾸고 각 호스트에서 아래 명령을 실행한다. 기본 실행은 변경 예정 항목과 해시를 표시한다. 적용하면 상세 정책은 `~/.config/ai-agent-policy/task-radar.md`에 설치되고 기존 Paseo 시스템 프롬프트에 관리 구역이 추가된다. 코어는 같은 상세 정책을 참조하며 1.5.3부터 계획·구현·검증에 설치된 ECC 스킬을 사용하도록 지시한다.
+
+```bash
+python3 -B -m ai_policy.task_radar
+python3 -B -m ai_policy.task_radar --apply
+paseo daemon reload --json
+```
+
+Codex와 Claude Code의 전역 블록은 아래 마이그레이션 절차로 갱신한다. 적용 후 다시 조회해 두 전역 지침이 최신인지 확인하고 데몬의 응답에서 `daemon.appendSystemPrompt` 반영 여부를 확인한다. 기존 에이전트의 대화에는 바뀐 시스템 프롬프트의 실시간 반영을 전제로 하지 않는다.
 
 ## 마이그레이션
 

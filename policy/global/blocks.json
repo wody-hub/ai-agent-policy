@@ -14,7 +14,7 @@
     }
   },
   "core": {
-    "version": "1.5.1",
+    "version": "1.5.3",
     "sources": {
       "claude": "core.claude.md",
       "codex": "core.codex.md"
@@ -26,11 +26,15 @@
     "known_sha256": {
       "claude": [
         "1156aee8f496df503b51d0b47c47933271b5f5901a5ca2ce80379be26b8b1e0c",
-        "4a8186da1560532cb0d1a55b8e715a426124710012af0ad088f407965b96b1f5"
+        "4a8186da1560532cb0d1a55b8e715a426124710012af0ad088f407965b96b1f5",
+        "f9ceb2a4fcf920263a328f9d64af36d7884c2085e9c258979d3844a269883492",
+        "e6be0d056f35b20c7977e77657090c4d5992b33029b65aa60aeb2541cbed2c3b"
       ],
       "codex": [
         "a86f87708acd4d77a8d26317e7594d5cdda6af90e1e556b5a4bc6f6b2b64b4ee",
-        "9b5512da1670a8a92467b49e9ed9118d5d18969f93fb2981c329da763aaba28b"
+        "9b5512da1670a8a92467b49e9ed9118d5d18969f93fb2981c329da763aaba28b",
+        "8ea9a119ac2eca7c9b9c1b2947b4956606a373140cbf0e98b8759090f3386a68",
+        "d1e53afd0dc24f873fa331728815f40c9cade17d695d83540985f33f78954165"
       ]
     }
   },
@@ -48,17 +52,19 @@
     }
   },
   "paseo": {
-    "version": "0.2.0",
+    "version": "0.2.1",
     "marker": "ai-agent-policy:paseo-policy",
     "source": "paseo.md",
     "known_sha256": {
       "claude": [
         "518d45375ebdd7e5c259d382e0990c6cf56e7e16d10f8a99fea67a850fbd3955",
-        "b5e08fc019d10ece5cbd74fc7ca044b3599ca24bd2215e90b99292d037fc73eb"
+        "b5e08fc019d10ece5cbd74fc7ca044b3599ca24bd2215e90b99292d037fc73eb",
+        "d7aadebcd1ee2daf7ffa4eead46e0290bcf60eafcbc9b0bac5e07faa38771bd2"
       ],
       "codex": [
         "518d45375ebdd7e5c259d382e0990c6cf56e7e16d10f8a99fea67a850fbd3955",
-        "b5e08fc019d10ece5cbd74fc7ca044b3599ca24bd2215e90b99292d037fc73eb"
+        "b5e08fc019d10ece5cbd74fc7ca044b3599ca24bd2215e90b99292d037fc73eb",
+        "d7aadebcd1ee2daf7ffa4eead46e0290bcf60eafcbc9b0bac5e07faa38771bd2"
       ]
     }
   },

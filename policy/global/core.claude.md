@@ -1,4 +1,4 @@
-# Claude Code model routing policy (cost-first, 1.5.1, 2026-11-26)
+# Claude Code model routing policy (cost-first, 1.5.3, 2026-11-26)
 
 This is the user's global model operating policy. Follow system, developer, organization, and applicable project instructions first. A role name or configured model is not proof of the model that actually ran; report the model and effort only from runtime evidence. The canonical routing values live in `~/Project/ETC/ai-agent-policy/policy/model-routing.json`; `python3 -B -m ai_policy.routing` (run from that repo) returns the route for a task.
 
@@ -33,6 +33,10 @@ Pass only files, docs, and settings directly relevant to the task; reuse analysi
 ## Project policies
 
 Preserve user-owned work. Follow project Task IDs, branch mappings, documentation, and completion gates when applicable.
+
+Use installed ECC skills for planning, implementation, and verification.
+
+리스크제로 태스크 처리 전 `~/.config/ai-agent-policy/task-radar.md`를 읽고 따른다. 프로젝트 업무 등록과 시작은 각각 사용자 지시가 필요하다.
 
 ## Orchestration environments
 

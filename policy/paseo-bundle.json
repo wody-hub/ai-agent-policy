@@ -7,7 +7,7 @@
     "ai_policy/install.py": "8d52707c41d09814a15927df6303519cf592dbada66fddcabdfcfc956e00e7f4",
     "policy/adapters/paseo-claude.md": "4bb456e12e54ccfc511278fb52cff943732bccfcc6d975b54031ce810f9c3887",
     "policy/adapters/paseo-codex.md": "4bb456e12e54ccfc511278fb52cff943732bccfcc6d975b54031ce810f9c3887",
-    "policy/paseo-common.md": "104f7d664cea10055ec07a1336662925934d99fe246fa37819847fdc12826362"
+    "policy/paseo-common.md": "702112fd22e9105a1dc4519ea6e47cd8cbc28f7728efe568f680c9f66e4885d4"
   },
   "flavor": "paseo",
   "installer_schema": 1,
