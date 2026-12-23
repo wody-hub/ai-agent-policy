@@ -17,6 +17,7 @@ LOCAL=('version', 'changelog', 'verified_on', 'verification_scope', 'notes', 'mo
        'fallbacks', 'pricing_usd_per_million_tokens')
 REQUIRED=('version', 'hosts', 'models', 'codex_model_families', 'roles', 'levels', 'task_routes', 'fallbacks')
 MISSING='model_assignments_missing: run the model-policy-update skill (or `python3 -B -m ai_policy.model_policy --init`) and approve its proposal'
+CARRIES_RULES='assignments_carry_rules: move this file away and bring its models in with model-policy-update --import FILE'
 
 def assignments_path(home=None):
     env=os.environ.get(ENV)

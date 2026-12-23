@@ -75,7 +75,7 @@ def fill(text, host, cfg):
 def sealed(region_text):
     lines=region_text.split('\n')
     m=SEAL.fullmatch(lines[-3]) if len(lines)>5 else None   # ..., seal, end marker, ''
-    return bool(m) and digest('\n'.join(lines[1:-4]).encode('utf-8'))==m.group(1)
+    return bool(m) and lines[-4]=='' and digest('\n'.join(lines[1:-4]).encode('utf-8'))==m.group(1)
 
 def render_block(marker, version, body):
     return '<!-- %s:start version=%s -->\n%s\n<!-- %s:end -->\n'%(marker, version, body.rstrip('\n'), marker)

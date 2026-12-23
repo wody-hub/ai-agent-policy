@@ -128,7 +128,7 @@ class Session:
         return {'proposal':saved, 'version':local['version'], 'assignments':apply_mod.table(config), 'next':'--dry-run, then --apply after the user approves'}
 
     def compare(self, discovery, scan_changes):
-        config=load_config(self.path())
+        config=load_config(self.path(), own_rules=False)
         evaluation=_config_file(self.skill, 'evaluation.json')
         research=self.research() or research_mod.empty()
         pins, pins_error=load_pins(home=self.a.home)

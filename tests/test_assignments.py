@@ -144,6 +144,72 @@ class LaterChangeTests(FreshBase):
         self.call('--rollback')
         self.assertEqual(self.policy.read_bytes(), policy); self.assertEqual(self.claude.read_text(encoding='utf-8'), before+'\n나중에 쓴 메모\n')
 
+class RecoveryTests(FreshBase):
+    NOTE='\n나중에 쓴 메모\n'
+    def note(self, path=None): path=path or self.claude; path.write_text(path.read_text(encoding='utf-8')+self.NOTE, encoding='utf-8')
+    def ready(self): self.research(); self.call(); return self.call('--dry-run')['plan_sha256']
+    def untouched(self):
+        self.assertFalse(self.policy.exists() or self.codex.exists()); self.assertEqual(self.claude.read_text(encoding='utf-8'), MINE)
+        self.assertEqual([p.name for d in (self.claude.parent, self.codex.parent) for p in d.glob('.*.tmp')], [])
+    def change(self): return LaterChangeTests.change(self)
+    def test_a_line_typed_above_the_seal_counts_as_an_edit(self):
+        self.install(); text=self.claude.read_text(encoding='utf-8')
+        self.claude.write_text(text.replace('\n\n<!-- rendered-body', '\n- 내 규칙\n<!-- rendered-body'), encoding='utf-8')
+        plan=self.call('--dry-run', '--proposal', str(FirstInstallationTests.unchanged(self)))
+        self.assertTrue(any('unrecognized_block' in e for e in plan['errors']), plan['errors'])
+    def test_first_installation_rolls_back_around_text_added_since(self):
+        for original in (MINE, '끝 줄바꿈 없음', ''):
+            with self.subTest(original):
+                self.claude.write_text(original, encoding='utf-8'); self.install(); self.note(); self.note(self.codex); self.call('--rollback')
+                self.assertFalse(self.policy.exists())
+                text=self.claude.read_text(encoding='utf-8')
+                self.assertTrue(text.startswith(original) and text.endswith(self.NOTE) and 'ai-agent-policy' not in text, text)
+                self.assertEqual(self.codex.read_text(encoding='utf-8'), self.NOTE); self.codex.unlink()
+    def test_text_inside_a_block_stops_the_rollback_and_changes_nothing(self):
+        self.install(); self.claude.write_text(self.claude.read_text(encoding='utf-8').replace('Opus high', 'Opus low'), encoding='utf-8')
+        before=(self.claude.read_bytes(), self.codex.read_bytes(), self.policy.read_bytes())
+        with self.assertRaisesRegex(PolicyError, 'guidance_modified_after_apply'): self.call('--rollback')
+        self.assertEqual((self.claude.read_bytes(), self.codex.read_bytes(), self.policy.read_bytes()), before)
+    def test_an_apply_or_rollback_that_died_midway_can_be_rolled_back(self):
+        class Died(BaseException): pass
+        plan=self.ready(); real=guidance.write
+        def dying(t):
+            if t['host']=='codex': raise Died
+            real(t)
+        with mock.patch.object(guidance, 'write', dying), mock.patch.object(guidance, 'put_back', side_effect=Died), self.assertRaises(Died): self.call('--apply', '--plan-sha256', plan)
+        store=Store(self.home); name=apply.history(store)[-1]['entry']; meta=store.read('history/%s/meta.json'%name)
+        store.write_json('history/%s/meta.json'%name, dict(meta, status='applying'))
+        self.assertIn('ai-agent-policy', self.claude.read_text(encoding='utf-8'))
+        self.policy.unlink(missing_ok=True)     # as after a rollback that died once the assignments were back
+        self.call('--rollback'); self.untouched()
+    def test_a_write_that_fails_after_it_took_effect_is_undone(self):
+        plan=self.ready(); real=gb._sync_dir; calls=[]
+        def once(p):
+            calls.append(p)
+            if len(calls)==1: raise OSError('injected')
+            real(p)
+        with mock.patch.object(gb, '_sync_dir', once), self.assertRaisesRegex(OSError, 'injected'): self.call('--apply', '--plan-sha256', plan)
+        self.untouched()
+    def test_a_new_file_that_cannot_be_written_is_not_left_behind(self):
+        plan=self.ready()
+        with mock.patch.object(guidance.os, 'link', side_effect=OSError('no space')), self.assertRaisesRegex(OSError, 'no space'): self.call('--apply', '--plan-sha256', plan)
+        self.untouched()
+    def test_a_file_the_change_never_wrote_does_not_block_its_rollback(self):
+        self.install(); policy=self.policy.read_bytes(); claude=self.claude.read_bytes(); self.change()
+        edited=self.codex.read_text(encoding='utf-8').replace('Sol high', 'Sol low'); self.codex.write_text(edited, encoding='utf-8')
+        self.call('--rollback')
+        self.assertEqual((self.policy.read_bytes(), self.claude.read_bytes()), (policy, claude)); self.assertEqual(self.codex.read_text(encoding='utf-8'), edited)
+    def test_blocks_that_were_not_there_before_do_not_survive_a_rollback(self):
+        self.research(); self.call(); plan=self.call('--dry-run', '--no-guidance'); self.call('--apply', '--no-guidance', '--plan-sha256', plan['plan_sha256'])
+        policy=self.policy.read_bytes(); self.change(); self.note(); self.call('--rollback')
+        self.assertEqual(self.policy.read_bytes(), policy); self.assertEqual(self.claude.read_text(encoding='utf-8'), MINE+self.NOTE)
+    def test_the_machine_file_cannot_bring_its_own_rules(self):
+        own=assignments.merge(assignments.load_rules(), sample()); own['limits']['max_parallel_workers']=99
+        self.policy.write_text(json.dumps(own))
+        with mock.patch.dict(os.environ, {'AI_POLICY_ASSIGNMENTS':str(self.policy)}), self.assertRaisesRegex(PolicyError, 'assignments_carry_rules'): routing.load_config()
+        with self.assertRaisesRegex(PolicyError, 'assignments_carry_rules'): self.call('--compare')
+        self.assertEqual(routing.load_config(self.policy)['limits']['max_parallel_workers'], 99)     # an explicitly named file, as --config
+
 class InitialTests(FreshBase):
     def propose(self, keep=('claude', 'codex'), only=None, paseo=True, research=None):
         self.research(); found=self.machine_scan()

@@ -194,7 +194,7 @@ def build_plan(proposal, discovery=None, today=None, home=None, guidance=True):
     """(plan, assignment bytes before, after, guidance plans). Reads only."""
     path=assignments.assignments_path(home)
     raw=_read(path)
-    old=load_config(path) if raw is not None else None
+    old=load_config(path, own_rules=False) if raw is not None else None
     if 'base_sha256' in proposal and proposal['base_sha256']!=_sha(raw): raise PolicyError('policy_changed_since_proposal')
     reason=str(proposal.get('reason') or '').strip()
     rules=assignments.load_rules()
@@ -259,13 +259,13 @@ def _install(path, before, after, targets):
     done=[]
     try:
         if after!=before:
-            _write(path, after, _sha(before)); done.append(lambda: _write(path, before, _sha(after)))
+            done.append(lambda: _sha(_read(path))==_sha(before) or _write(path, before, _sha(after))); _write(path, after, _sha(before))
         if after is not None:
-            problems=route_check(load_config(path))
+            problems=route_check(load_config(path, own_rules=False))
             if problems: raise PolicyError('verification_failed: '+problems[0])
         for t in targets:
             if t['before']==t['after']: continue
-            guidance_mod.write(t); done.append(lambda t=t: guidance_mod.write(guidance_mod.inverse(t)))
+            done.append(lambda t=t: guidance_mod.put_back(t)); guidance_mod.write(t)     # registered first: a write can fail after it took effect
     except BaseException as error:
         stuck=[]
         for undo in reversed(done):
@@ -288,7 +288,8 @@ def apply(proposal, plan_sha256, store, discovery=None, research=None, today=Non
         if before is not None: store.write(entry+'/before.json', before)
         store.write(entry+'/after.json', after)
         for t in targets:
-            if t['before'] is not None: store.write('%s/guidance-%s.before'%(entry, t['host']), t['before'])
+            for name in ('before', 'after'):
+                if t[name] is not None: store.write('%s/guidance-%s.%s'%(entry, t['host'], name), t[name])
         if discovery is not None: store.write_json(entry+'/environment.json', discovery)
         if research is not None: store.write_json(entry+'/research.json', research)
         store.write_json(entry+'/meta.json', meta)
@@ -327,12 +328,14 @@ def rollback(store, entry=None, dry_run=False, home=None):
         base='history/'+meta['entry']
         before=_saved(store, base, 'before.json', meta['base_sha256'])
         current=_read(path)
-        if _sha(current)==meta['base_sha256']!=meta['after_sha256']: raise PolicyError('already_at_previous_version')
-        if _sha(current)!=meta['after_sha256']: raise PolicyError('policy_modified_after_apply')
+        if _sha(current) not in (meta['base_sha256'], meta['after_sha256']): raise PolicyError('policy_modified_after_apply')
         targets=[]
         for g in meta['guidance']:
-            saved=_saved(store, base, 'guidance-%s.before'%g['host'], g['before_sha256'])
-            targets.append(guidance_mod.undo(g, saved, None if before is None else check_config(assignments.merge(assignments.load_rules(), json.loads(before))), home))
+            if g['before_sha256']==g['after_sha256']: continue     # this apply never wrote it
+            saved, written=(_saved(store, base, 'guidance-%s.%s'%(g['host'], n), g[n+'_sha256']) for n in ('before', 'after'))
+            targets.append(guidance_mod.undo(g, saved, written, home))
+        # Assignments already back does not end it: an interrupted rollback may have left guidance behind.
+        if current==before and all(t['before']==t['after'] for t in targets): raise PolicyError('already_at_previous_version')
         result={'entry':meta['entry'], 'restores_sha256':meta['base_sha256'], 'removes_assignments':before is None, 'guidance':[guidance_mod.public(t) for t in targets], 'rolled_back':not dry_run}
         if dry_run: return result
         _install(path, current, before, targets)

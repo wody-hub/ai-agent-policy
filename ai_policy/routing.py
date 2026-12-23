@@ -32,11 +32,14 @@ def _families(value, error):
     if any(x not in FAMILIES+('both',) for x in items): raise PolicyError(error)
     return set(FAMILIES) if 'both' in items else set(items)
 
-def load_config(path=None):
-    """The repository's rules joined with this machine's assignments. A file that carries its own rules is read as it is."""
+def load_config(path=None, own_rules=None):
+    """The repository's rules joined with this machine's assignments. A file named by the caller may carry its own rules and is then read as
+    it is; the machine's assignment file may not, or a local edit could loosen limits and review rules."""
     try: data=assignments.read(path or assignments.assignments_path())
     except FileNotFoundError: raise PolicyError(assignments.MISSING if path is None else 'routing_config_invalid')
-    return check_config(data if assignments.is_complete(data) else assignments.merge(assignments.load_rules(), data))
+    complete=assignments.is_complete(data)
+    if complete and not (path is not None if own_rules is None else own_rules): raise PolicyError(assignments.CARRIES_RULES)
+    return check_config(data if complete else assignments.merge(assignments.load_rules(), data))
 
 def check_config(c):
     if not isinstance(c, dict) or c.get('schema')!=1 or any(not isinstance(c.get(k), dict) for k in REQUIRED): _bad()
