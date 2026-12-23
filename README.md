@@ -179,7 +179,7 @@ python3 -B -m ai_policy.skills remove --dry-run               # 같은 방식으
 | LEVEL 4 고난도 | 중대한 구조 변경, 동시성, 반복 미해결 오류, 광범위 분석, 보안, 데이터 무결성 | Opus high 또는 Sol high | Opus high | Sol high |
 | LEVEL 5 최종 단계 | LEVEL 4에서도 2회 실패한 문제만 (시작 레벨로 쓰지 않음) | Fable high 또는 Astra high | Fable high | Astra high |
 
-파일·심볼 조회와 정형 추출은 Haiku 4.5(Claude) 또는 Luna medium(Codex)이 맡습니다. Claude 단독 세션에서 Luna를 쓰려고 Codex를 호출하지 않습니다. 도구 간 전달 비용이 절약분보다 크기 때문입니다.
+파일·심볼 조회와 정형 추출은 Haiku(Claude) 또는 Luna medium(Codex)이 맡습니다. Claude 단독 세션에서 Luna를 쓰려고 Codex를 호출하지 않습니다. 도구 간 전달 비용이 절약분보다 크기 때문입니다.
 
 **승격.** 같은 실행자가 검증 실패·원인 미파악·복잡도 급증으로 2회 실패하면 한 단계 승격합니다(Orca의 교차 진단은 역할별 라우팅 참고). 구조 위험·요구사항 모순·데이터 무결성 위험은 즉시 LEVEL 4로 갑니다. 환경·권한·외부 서비스·테스트 환경·모델 접근 오류는 승격 사유가 아니며 같은 모델로 상태를 보존한 채 원인을 해결합니다. 모델을 바꿔도 시도 횟수는 초기화되지 않습니다. LEVEL 4(Opus/Sol)에서도 2회 실패하면 최종 단계인 LEVEL 5(Fable/Astra)로 올리고, 거기서도 2회 실패하면 자동 승격을 멈추고 사용자에게 증거와 필요한 판단을 넘깁니다. 고위험 작업이나 대체 모델 선택으로 LEVEL 5에 바로 가지 않습니다.
 
@@ -257,15 +257,15 @@ Astra는 Sol까지 실패한 경우에만 쓰는 마지막 단계이며 일상 �
 
 **Sonnet이 메인과 구현을 맡고, Opus는 승격 조건과 고위험 작업에서만 쓰는 비용 우선 전략**입니다. Haiku는 단순 조회, Fable은 Opus까지 실패한 문제의 최종 단계에 한정합니다.
 
-| 책임 | 기준 모델 ID | 초기 추론 수준 |
+| 책임 | 모델 계열 | 초기 추론 수준 |
 | --- | --- | --- |
-| 메인·요구사항·통합·최종 검토 | `claude-sonnet-5-5` | `medium` |
-| 단순 작업 (LEVEL 1) | `claude-sonnet-5-5` | `low` |
-| 일반 기능 구현·관련 검증 (LEVEL 2) | `claude-sonnet-5-5` | `medium` |
-| 복잡한 개발·재현 버그·정밀 검증 (LEVEL 3) | `claude-sonnet-5-5` | `high` |
-| 파일 탐색·정형 추출·짧은 요약 | `claude-haiku-5-5` | effort 지정 안 함 |
-| 승격·고위험 진단 (LEVEL 4) | `claude-opus-5-5` | `high`, 필요 시 `xhigh` |
-| 최종 단계 (LEVEL 5, Opus 2회 실패 후) | `claude-fable-5-1` | `high` (2026-11-06 접근 확인) |
+| 메인·요구사항·통합·최종 검토 | Sonnet | `medium` |
+| 단순 작업 (LEVEL 1) | Sonnet | `low` |
+| 일반 기능 구현·관련 검증 (LEVEL 2) | Sonnet | `medium` |
+| 복잡한 개발·재현 버그·정밀 검증 (LEVEL 3) | Sonnet | `high` |
+| 파일 탐색·정형 추출·짧은 요약 | Haiku | effort 지정 안 함 |
+| 승격·고위험 진단 (LEVEL 4) | Opus | `high`, 필요 시 `xhigh` |
+| 최종 단계 (LEVEL 5, Opus 2회 실패 후) | Fable | `high` |
 | 선택적 독립 검토 | 사용 가능한 Codex 모델 | 실제 지원 수준 |
 
 ```text
@@ -287,9 +287,9 @@ Opus는 진단한 문제를 직접 수정하는 편이 더 싸면 완료까지 �
 
 ### Claude 모델 근거와 기존 전략의 변경
 
-2026-10-07 공식 목록에서 확인한 운영 후보는 Fable 5.1, Opus 5.5, Sonnet 5.5, Haiku 4.5입니다. 확인 환경은 Claude Code 2.1.290이었으며, 최소 읽기 전용 호출에서 sonnet과 opus가 각각 `claude-sonnet-5-5`, `claude-opus-5-5`로 응답했습니다. Fable·Haiku는 이 확인 과정에서 실제 호출하지 않았습니다. 이 결과는 해당 환경의 접근 확인이며 구현 성능 평가가 아닙니다. [공식 모델 목록](https://platform.claude.com/docs/en/models/overview)
+정책은 모델 계열과 추론 수준만 정하고 버전은 적지 않습니다. 정확한 모델 ID는 라우터가 설치된 목록에서 같은 계열의 최신 지원 버전으로 고릅니다. `policy/model-routing.json`의 `id`는 목록을 읽지 못할 때만 쓰는 예비값입니다. [공식 모델 목록](https://platform.claude.com/docs/en/models/overview)
 
-제품 기본 추론 수준은 Opus 5.5·Sonnet 5.5 모두 medium이지만, 이 정책의 운영값은 Sonnet을 레벨에 따라 low·medium·high로, Opus는 승격 전용이므로 high로 둡니다. API 문서의 기본 추론값을 Claude Code 설정에 그대로 대입하지 않으며 별칭의 제공자별 해석을 확인합니다. [Claude Code 모델 설정](https://code.claude.com/docs/en/model-config)
+제품의 기본 추론 수준과 관계없이 이 정책의 운영값은 Sonnet을 레벨에 따라 low·medium·high로, Opus는 승격 전용이므로 high로 둡니다. 별칭의 제공자별 해석은 따로 확인합니다. [Claude Code 모델 설정](https://code.claude.com/docs/en/model-config)
 
 단순 작업의 강제 인계와 모호한 재시도 횟수를 없애고, 자문과 실행의 권한을 분리합니다. Codex의 Terra 등 고정 계층 대신 실제 사용 가능한 모델을 확인해 독립 검토를 배정합니다.
 
@@ -330,11 +330,11 @@ Root(프로필 `root-orchestrator`)는 사용자 의도와 최종 판단·동시
 | --- | --- | --- |
 | Root / Coordinator | Sonnet high / Sonnet high | 없음(Paseo 도구가 있는 Claude만) |
 | 좁은 탐색·추출 | Luna medium | Haiku |
-| LEVEL 1 단순 작업·문서·테스트 | Luna medium | Sonnet 5.5 |
+| LEVEL 1 단순 작업·문서·테스트 | Luna medium | Sonnet |
 | LEVEL 2 일반 개발 | Luna high | Sonnet high |
-| LEVEL 3 복잡한 개발 | Sonnet 5.5 high | Terra high |
-| LEVEL 4 승격·고위험 | Opus 5.5 high 또는 Sol 6.2 high | 서로 대체 |
-| LEVEL 5 최종 단계 (LEVEL 4 2회 실패 후) | Fable 5.1 high | Astra high |
+| LEVEL 3 복잡한 개발 | Sonnet high | Terra high |
+| LEVEL 4 승격·고위험 | Opus high 또는 Sol high | 서로 대체 |
+| LEVEL 5 최종 단계 (LEVEL 4 2회 실패 후) | Fable high | Astra high |
 
 세부 유형은 [공통 작업 유형별 모델 라우팅](docs/task-model-routing.md)의 표를 Orca와 Paseo가 공유합니다(`task_routes`). LEVEL 2는 계수 대상 실패 1회 뒤 두 번째 시도를 Terra high로 보낸다(수평 단계). 프로필의 정본은 `policy/model-routing.json`의 `paseo_profiles`이며 `python3 -B -m ai_policy.paseo check`(읽기 전용)·`sync`(드라이런 기본)로 `~/.paseo/config.json`과 맞춥니다([상세](docs/paseo-model-routing.md) 6절). Owner는 `python3 -B -m ai_policy.routing --host paseo ...` 결과의 `action`을 확인한 뒤 `paseo_create_agent`와 `paseo_profile`로 `create_agent`를 만듭니다. 결과의 요청값과 실제 실행값(확인 방법은 미확인)을 따로 기록합니다. 리뷰어는 구현자와 다른 도구 또는 독립 컨텍스트로 하며, Claude 리뷰어는 `plan` 모드, Codex 리뷰어는 `plan_mode`를 권장하되 **읽기 전용이 강제된다고 주장하지 않고** 리뷰 전후 `git status`·diff 무변경 검사를 필수 증거로 합니다. 쓰기 차단이 필요한 중요 리뷰는 Claude `plan` 모드 리뷰어를 씁니다.
 

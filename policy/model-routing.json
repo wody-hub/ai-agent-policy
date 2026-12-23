@@ -1,12 +1,13 @@
 {
   "schema": 1,
-  "version": "1.8.0",
+  "version": "1.8.1",
   "verified_on": "2026-11-25",
   "verification_scope": {
     "verified": "The four Codex exact ids (gpt-6.2-sol, gpt-6.2-astra, gpt-6.1-terra, gpt-6-luna) ran via Paseo codex on the ChatGPT account, and the Claude aliases opus/haiku/fable resolved to claude-opus-5-5/claude-haiku-5-5/claude-fable-5-2 (2026-11-25). Exact ids claude-opus-5-6 and claude-sonnet-5-6 ran at effort high via Claude Code (2026-12-23).",
     "not_verified": "Exact-id runs of claude-haiku-5-5 and claude-fable-5-1, claude-opus-5-6 and claude-sonnet-5-6 as Paseo workers, and effort support on haiku 5-5."
   },
   "changelog": [
+    {"version": "1.8.1", "date": "2026-12-23", "change": "Paseo profile check, sync and matching use the resolved version of each family, so profiles follow new versions without editing the policy. Profile descriptions name families only. The written ids are last-known fallbacks: fable moves to claude-fable-5-2 and astra to gpt-6.3-astra, which the router already selected. Routes, efforts and limits are unchanged."},
     {"version": "1.8.0", "date": "2026-12-23", "change": "Claude models resolve to the newest version of their own family (claude_family) listed in Claude Code's local model cache, like codex_family does for Codex. Written ids are the fallback and the floor; levels, efforts, routes and limits are unchanged. User pins and version_pin override. Fable is included: the only record for keeping 5-1 was that 5-2 was observed and not adopted, not a user pin."},
     {"version": "1.7.2", "date": "2026-12-23", "change": "Pin opus to claude-opus-5-6 and sonnet to claude-sonnet-5-6: Paseo now lists the 5-5 ids as legacy and Task Radar preparation rejects legacy models. Routes, efforts, limits and other model ids are unchanged; Codex ids were not re-verified."},
     {"version": "1.7.1", "date": "2026-11-26", "change": "Rename shared task route table without changing choices; validate every host route table and preserve legacy config support."},
@@ -22,14 +23,13 @@
     "haiku":  {"tool": "claude", "agent": "claude", "id": "claude-haiku-5-5",           "claude_family": "haiku", "tier": "economy", "efforts": ["low", "medium", "high", "xhigh", "max"], "enabled": true, "lookup_only": true},
     "opus":   {"tool": "claude", "agent": "claude", "id": "claude-opus-5-6",           "claude_family": "opus", "tier": "premium", "efforts": ["low", "medium", "high", "xhigh", "max"], "enabled": true},
     "sol":    {"tool": "codex",  "agent": "codex",  "id": "gpt-6.2-sol",               "codex_family": "sol", "tier": "premium", "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"], "enabled": true},
-    "astra":  {"tool": "codex",  "agent": "codex",  "id": "gpt-6.2-astra",               "codex_family": "astra", "tier": "exceptional", "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"], "enabled": true},
-    "fable":  {"tool": "claude", "agent": "claude", "id": "claude-fable-5-1",          "claude_family": "fable", "tier": "exceptional", "efforts": ["low", "medium", "high", "xhigh", "max"], "enabled": true, "access_verified_on": "2026-11-06",
-              "alias_observed": {"id": "claude-fable-5-2", "observed_on": "2026-11-25", "adopted": false}}
+    "astra":  {"tool": "codex",  "agent": "codex",  "id": "gpt-6.3-astra",               "codex_family": "astra", "tier": "exceptional", "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"], "enabled": true},
+    "fable":  {"tool": "claude", "agent": "claude", "id": "claude-fable-5-2",          "claude_family": "fable", "tier": "exceptional", "efforts": ["low", "medium", "high", "xhigh", "max"], "enabled": true, "access_verified_on": "2026-11-06"}
   },
   "codex_model_families": {
     "luna": "gpt-6-luna",
     "sol": "gpt-6.2-sol",
-    "astra": "gpt-6.2-astra",
+    "astra": "gpt-6.3-astra",
     "terra": "gpt-6.1-terra"
   },
   "hosts": {
@@ -117,12 +117,12 @@
     "root-orchestrator": {"role": "root_orchestrator", "description": "Approved 2026-11-25: orchestrators run on Claude (Codex has no Paseo tools). Coordinates only, never edits code. Policy default was Terra high."},
     "project-coordinator": {"role": "project_coordinator", "description": "Approved 2026-11-25: Claude Sonnet high (policy alternate). Do not lower effort. Creates Codex/Claude workers from these profiles; workers have no Paseo tools if Codex."},
     "dev-l1-simple": {"level": 1, "description": "LEVEL 1: rename, simple edit, docs, tests, boilerplate, pattern repeat, task coordination."},
-    "dev-l2-general": {"level": 2, "description": "LEVEL 2: feature, api, frontend, bugfix, extension. Alternate: claude-sonnet-5-6 high."},
-    "dev-l3-complex": {"level": 3, "description": "LEVEL 3: multi-module, state, performance, async, integration, refactor implementation, complex frontend. Alternate: gpt-6.1-terra high."},
-    "l4-critical": {"level": 4, "description": "LEVEL 4: architecture major, concurrency, codebase-wide, security, data integrity, or escalation after 2 failures. Premium: max 1 concurrent, reason required. Alternate: gpt-6.2-sol high."},
-    "l5-last-resort": {"level": 5, "description": "ONLY after LEVEL 4 failed twice on the same root problem. Never a starting level. Alternate: gpt-6.2-astra high."},
+    "dev-l2-general": {"level": 2, "description": "LEVEL 2: feature, api, frontend, bugfix, extension. Alternate: Sonnet high."},
+    "dev-l3-complex": {"level": 3, "description": "LEVEL 3: multi-module, state, performance, async, integration, refactor implementation, complex frontend. Alternate: Terra high."},
+    "l4-critical": {"level": 4, "description": "LEVEL 4: architecture major, concurrency, codebase-wide, security, data integrity, or escalation after 2 failures. Premium: max 1 concurrent, reason required. Alternate: Sol high."},
+    "l5-last-resort": {"level": 5, "description": "ONLY after LEVEL 4 failed twice on the same root problem. Never a starting level. Alternate: Astra high."},
     "review-codex-work": {"task_types": ["code_review_codex"], "expect": ["sonnet", "medium"], "description": "Independent read-only review of Codex-implemented work. Important reviews: thinking high."},
-    "review-claude-work": {"task_types": ["code_review_claude"], "expect": ["terra", "high"], "description": "Independent review of Claude-implemented work. Instruct read-only. Alternate: gpt-6-luna high. Codex has no Paseo tools in Paseo; it reports by its final message."},
+    "review-claude-work": {"task_types": ["code_review_claude"], "expect": ["terra", "high"], "description": "Independent review of Claude-implemented work. Instruct read-only. Alternate: Luna high. Codex has no Paseo tools in Paseo; it reports by its final message."},
     "lookup": {"role": "lookup", "description": "Bounded lookup, extraction, log summary (log_summary: thinking low). No design or security."},
     "scout": {"expect": ["haiku", null], "mode_id": "plan", "provisional": true, "description": "Provisional, unmeasured: read-only file/symbol scouting on Haiku (plan mode). Effort not set."},
     "ui-verify": {"expect": ["terra", "high"], "provisional": true, "description": "Provisional, unmeasured: UI verification on Terra high."},

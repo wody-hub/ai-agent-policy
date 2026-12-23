@@ -16,15 +16,15 @@ def pick(x): return (x['alias'], x['effort'])
 
 class PaseoRoutingTests(unittest.TestCase):
     def test_config_version_and_changelog(self):
-        self.assertEqual(C['version'], '1.8.0')
-        self.assertEqual(C['changelog'][0]['version'], '1.8.0')
-        self.assertEqual(C['changelog'][1]['version'], '1.7.2')
-        self.assertEqual(C['changelog'][2]['version'], '1.7.1')
+        self.assertEqual(C['version'], '1.8.1')
+        self.assertEqual(C['changelog'][0]['version'], '1.8.1')
+        self.assertEqual(C['changelog'][1]['version'], '1.8.0')
+        self.assertEqual(C['changelog'][2]['version'], '1.7.2')
+        self.assertEqual(C['changelog'][3]['version'], '1.7.1')
         self.assertEqual(C['verified_on'], '2026-11-25')
         self.assertIn('claude-fable-5-2', C['verification_scope']['verified'])
         self.assertIn('claude-haiku-5-5', C['verification_scope']['not_verified'])
         self.assertEqual(C['models']['fable']['access_verified_on'], '2026-11-06')
-        self.assertIs(C['models']['fable']['alias_observed']['adopted'], False)
         self.assertIn('paseo', C['hosts'])
         self.assertEqual(C['hosts']['paseo']['orchestrator_tools'], ['claude'])
 
@@ -183,7 +183,7 @@ class PaseoProfileSpecTests(unittest.TestCase):
         d=routing.paseo_profile_spec(C, 'scout')
         self.assertEqual((d['provider'], d['model'], d['modeId'], d['thinkingOptionId'], d['provisional']), ('claude','claude-haiku-5-5','plan',None,True))
         d=routing.paseo_profile_spec(C, 'ui-verify'); self.assertEqual((d['model'], d['modeId'], d['thinkingOptionId']), ('gpt-6.1-terra','auto','high'))
-        d=routing.paseo_profile_spec(C, 'l5-alt-astra'); self.assertEqual((d['provider'], d['model'], d['thinkingOptionId'], d['provisional']), ('codex','gpt-6.2-astra','high',True))
+        d=routing.paseo_profile_spec(C, 'l5-alt-astra'); self.assertEqual((d['provider'], d['model'], d['thinkingOptionId'], d['provisional']), ('codex','gpt-6.3-astra','high',True))
         self.assertEqual([k for k in C['paseo_profiles'] if '-sol' in routing.paseo_profile_spec(C, k)['model']], [])   # no Sol default profile
         for k in C['paseo_profiles']:
             m=routing.paseo_profile_spec(C, k)['model']
@@ -205,9 +205,9 @@ class PaseoProfileSpecTests(unittest.TestCase):
         self.assertTrue(C['paseo_profiles']['l5-alt-astra']['provisional'])
         x=r(level=4, failures=2, failure_kind='verification'); self.assertEqual((pick(x), x['paseo_profile']), (('fable','high'), 'l5-last-resort'))
 
-    def test_newer_catalog_id_names_no_profile_pinned_to_older_id(self):
+    def test_profile_follows_the_newer_catalog_id(self):
         x=r(level=2, model_catalog=LUNA7)
-        self.assertEqual((x['model'], x['paseo_profile']), ('gpt-7-luna', None))
+        self.assertEqual((x['model'], x['paseo_profile']), ('gpt-7-luna', 'dev-l2-general'))
         self.assertEqual(x['paseo_create_agent']['provider'], 'codex/gpt-7-luna')
         self.assertEqual(r(level=2, model_catalog=[{'slug':'gpt-6-luna','visibility':'list','supported_in_api':True}])['paseo_profile'], 'dev-l2-general')
 

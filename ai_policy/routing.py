@@ -157,8 +157,8 @@ def _profile_target(c, spec):
     entry=c['roles'][spec['role']]['paseo'] if 'role' in spec else c['levels'][str(spec['level'])]['paseo']
     return tuple(entry)
 
-def paseo_profile_spec(config, profile_id):
-    """Derived Paseo profile fields for a managed profile. model is always the policy's exact id, never an alias."""
+def paseo_profile_spec(config, profile_id, resolve=None):
+    """Derived Paseo profile fields for a managed profile. model is an exact id: resolve(alias, effort) when given, else the written id."""
     spec=config['paseo_profiles'][profile_id]
     alias, effort=_profile_target(config, spec)
     m=config['models'][alias]
@@ -167,7 +167,7 @@ def paseo_profile_spec(config, profile_id):
         rm=config.get('review_mode') or {}
         types=spec.get('task_types')
         mode=rm[m['tool']]['modeId'] if types and set(types)<=set(rm.get('task_types', ())) and m['tool'] in rm else config['hosts']['paseo'].get('default_mode_id', 'auto')
-    return {'provider':m['tool'],'model':m['id'],'modeId':mode,'thinkingOptionId':effort,'notes':spec.get('description'),'provisional':bool(spec.get('provisional', False))}
+    return {'provider':m['tool'],'model':resolve(alias, effort) if resolve else m['id'],'modeId':mode,'thinkingOptionId':effort,'notes':spec.get('description'),'provisional':bool(spec.get('provisional', False))}
 
 def _validate_cross_family_review(c):
     """cross_family_review (independence) and review_mode (write-block) must cover the same review task types."""
@@ -291,7 +291,7 @@ def _write_block_needed(config, task_type):
     rm=config.get('review_mode')
     return bool(rm) and task_type in rm.get('write_block_required_task_types', ())
 
-def _paseo_profile(config, role, level, task_type, effort, model_id, mode_id):
+def _paseo_profile(config, role, level, task_type, effort, model_id, mode_id, resolve=None):
     """Managed, non-provisional profile whose derived start values equal the routed ones (model id, mode, thinking); otherwise None."""
     for name, spec in config.get('paseo_profiles', {}).items():
         if spec.get('provisional'): continue
@@ -300,7 +300,7 @@ def _paseo_profile(config, role, level, task_type, effort, model_id, mode_id):
         elif 'level' in spec: hit=level is not None and level==spec['level']
         else: hit=False
         if not hit: continue
-        d=paseo_profile_spec(config, name)
+        d=paseo_profile_spec(config, name, resolve)
         if (d['model'], d['modeId'], d['thinkingOptionId'])==(model_id, mode_id, effort): return name
     return None
 
@@ -310,18 +310,23 @@ def _effort(m, want):
     if want in ef: return want
     return 'medium' if 'medium' in ef else ef[len(ef)//2]
 
+def model_resolver(config, *, model_catalog=None, claude_catalog=None, paseo_snapshot=None, pins=None, pins_error=None):
+    """resolve(alias, effort) -> (model id, resolution, note) with the same order routing uses."""
+    offered=snapshot_ids(paseo_snapshot, 'claude')
+    def resolve(alias, effort):
+        pin, error=_user_pin(config, alias, pins)
+        return _resolved_model(config['models'][alias], model_catalog, effort=effort, claude_catalog=claude_catalog, offered=offered,
+                               pin=pin, pins_error=pins_error or error)
+    return resolve
+
 def route(config, *, host, level=None, task_type=None, role=None, failures=0, failure_kind=None, available=None, resolved=False, model_catalog=None,
           failed_family=None, failed_models=(), implementer_family=None, claude_catalog=None, paseo_snapshot=None, pins=None, pins_error=None):
     """LEVEL 5 (exceptional tier) is reachable only by escalation from LEVEL 4, never as a starting level."""
     if host not in config['hosts']: raise PolicyError('unknown_host')
     if (role is not None)==(task_type is not None or level is not None): raise PolicyError('invalid_selector')
     esc, high_risk, reasons=config['escalation'], False, []
-    offered=snapshot_ids(paseo_snapshot, 'claude') if host=='paseo' else None
-    def resolve(alias, effort):
-        """(model id, resolution, note) for an alias at an effort on this host."""
-        pin, error=_user_pin(config, alias, pins)
-        return _resolved_model(config['models'][alias], model_catalog, effort=effort, claude_catalog=claude_catalog, offered=offered,
-                               pin=pin, pins_error=pins_error or error)
+    resolve=model_resolver(config, model_catalog=model_catalog, claude_catalog=claude_catalog, paseo_snapshot=paseo_snapshot if host=='paseo' else None,
+                           pins=pins, pins_error=pins_error)
     if available is not None: available=set(available)
     failed_families=_families(failed_family, 'unknown_failed_family')
     if implementer_family is not None and implementer_family not in FAMILIES: raise PolicyError('unknown_implementer_family')
@@ -471,7 +476,8 @@ def route(config, *, host, level=None, task_type=None, role=None, failures=0, fa
                 out['premium']=out['premium_requires_reason']=out['degraded_independence']=False
             else:
                 out['paseo_create_agent']=_paseo_start_config(config, tool, model_id, e, review)
-                profile=_paseo_profile(config, role, cur, task_type, e, model_id, out['paseo_create_agent']['settings']['modeId'])
+                profile=_paseo_profile(config, role, cur, task_type, e, model_id, out['paseo_create_agent']['settings']['modeId'],
+                                       lambda a, x: resolve(a, x)[0])
                 out['paseo_profile']=profile
                 reasons.append('paseo_profile:'+(profile or 'none_configure_directly'))
     if action=='handoff_to_lead': out['orca_worker_args']=[]  # stop: nothing further to launch automatically

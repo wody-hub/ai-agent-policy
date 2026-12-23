@@ -1,6 +1,6 @@
 # Paseo 모델 라우팅 (0.2.0)
 
-상태: 승인(2026-11-26). 미검증 모델 접근과 임시 프로필은 별도로 표시한다. Codex 리뷰어 plan_mode는 권장 사항이며 강제 차단으로 보지 않고 무변경 검사를 한다. **정본은 [`policy/model-routing.json`](../policy/model-routing.json)(1.8.0)이다.** 1.8.0부터 Claude 모델 ID는 같은 계열의 최신 버전으로 해석한다(Paseo가 아직 제공하지 않는 버전은 제외). Paseo 프로필의 provider·model·modeId·thinkingOptionId·notes는 JSON의 `paseo_profiles`에서 파생되며, `python3 -B -m ai_policy.paseo check|sync`가 `~/.paseo/config.json`과 대조·반영한다(6절). `sync`는 앞의 네 필드만 맞추고 `notes`는 프로필을 새로 만들 때만 쓴다(기존 프로필의 `notes` 차이는 `check`의 `notes_differ` 정보로만 보인다). 이 문서는 그 값을 Paseo 프로필에 대응시키는 규칙이다. 1.7.0은 1.6.0(P1~P4)과 main의 수평 단계·교차 계열 리뷰 변경을 합친 것이고 P5를 적용했다(5절). 라우터는 `--host paseo`를 지원한다. 세부 유형표는 [공통 작업 유형 라우팅](task-model-routing.md)을 사용한다.
+상태: 승인(2026-11-26). 미검증 모델 접근과 임시 프로필은 별도로 표시한다. Codex 리뷰어 plan_mode는 권장 사항이며 강제 차단으로 보지 않고 무변경 검사를 한다. **정본은 [`policy/model-routing.json`](../policy/model-routing.json)(1.8.1)이다.** 1.8.0부터 Claude 모델 ID는 같은 계열의 최신 버전으로 해석한다(Paseo가 아직 제공하지 않는 버전은 제외). Paseo 프로필의 provider·model·modeId·thinkingOptionId·notes는 JSON의 `paseo_profiles`에서 파생되며, `python3 -B -m ai_policy.paseo check|sync`가 `~/.paseo/config.json`과 대조·반영한다(6절). `sync`는 앞의 네 필드만 맞추고 `notes`는 프로필을 새로 만들 때만 쓴다(기존 프로필의 `notes` 차이는 `check`의 `notes_differ` 정보로만 보인다). 이 문서는 그 값을 Paseo 프로필에 대응시키는 규칙이다. 1.7.0은 1.6.0(P1~P4)과 main의 수평 단계·교차 계열 리뷰 변경을 합친 것이고 P5를 적용했다(5절). 라우터는 `--host paseo`를 지원한다. 세부 유형표는 [공통 작업 유형 라우팅](task-model-routing.md)을 사용한다.
 
 ## 1. 원칙
 
@@ -11,20 +11,22 @@
 
 ## 2. 프로필 대응표 (2026-11-25 `list_profiles` 확인값)
 
-| Paseo 프로필 | provider/model · mode · thinking | 정본 라우팅 항목(host orca) | 일치 여부 |
+| Paseo 프로필 | provider/계열 · mode · thinking | 정본 라우팅 항목(host orca) | 일치 여부 |
 |---|---|---|---|
-| `root-orchestrator` | claude/claude-sonnet-5-6 · auto · high | `roles.root_orchestrator`: Terra high → 대체 Sonnet high | 대체 경로 사용. 사유: Codex에 Paseo 도구 없음(사용자 승인 2026-11-25) |
-| `project-coordinator` | claude/claude-sonnet-5-6 · auto · high | `roles.project_coordinator`: Luna high → 대체 Terra high | Orca 호스트 값은 Luna high → Terra high(1.5.0 그대로). **Paseo 호스트 값은 Sonnet high, 대체 없음**(json 1.6.0 반영, 5절 P2). 프로필과 `--host paseo` 결과가 일치한다 |
-| `dev-l1-simple` | codex/gpt-6-luna · auto · medium | `levels.1`: Luna medium | 일치 |
-| `dev-l2-general` | codex/gpt-6-luna · auto · high | `levels.2`: Luna high → Sonnet high | 일치(대체는 프로필 없음, 필요 시 Sonnet high로 수동 구성) |
-| `dev-l3-complex` | claude/claude-sonnet-5-6 · auto · high | `levels.3`: Sonnet high → Terra high | 일치 |
-| `l4-critical` | claude/claude-opus-5-6 · auto · high | `levels.4`: Opus high → Sol high | 일치. 프로필 메모의 대체 ID `gpt-6.2-sol`은 1.7.0 고정 ID(`models.sol.id`)와 같다(P5) |
-| `l5-last-resort` | claude/claude-fable-5-1 · auto · high | `levels.5`: Fable high → Astra high | 일치. 메모의 `gpt-6.2-astra`는 1.7.0 고정 ID(`models.astra.id`)와 같다(P5). Fable 5-2는 관찰만 했고 채택하지 않았다(`alias_observed`) |
-| `review-codex-work` | claude/claude-sonnet-5-6 · **plan** · medium | `code_review_codex`: Sonnet medium(중요 시 `important_review_codex` Sonnet high) | 일치. plan 모드로 읽기 전용 |
-| `review-claude-work` | codex/gpt-6.1-terra · auto · high | `code_review_claude`: Terra high → Luna high | 모델 일치. 읽기 전용이 모드로 강제되지 않는다(메모: "Instruct read-only"). `features.plan_mode=true`를 켜는 것을 권장하나(제안 P6, 미적용: `sync`가 `features`를 관리하지 않으므로 사용자가 프로필 설정에 직접 반영) 지침 수준 보호일 뿐 **강제가 아니다**. 읽기 전용 증거는 리뷰 전후 `git status`/diff 무변경 검사(필수). 2.1절 |
-| `lookup` | codex/gpt-6-luna · auto · medium | `roles.lookup`: Luna medium, `log_summary`: Luna low | 일치(log_summary는 thinking low로 변경해 생성) |
+| `root-orchestrator` | claude/Sonnet · auto · high | `roles.root_orchestrator`: Terra high → 대체 Sonnet high | 대체 경로 사용. 사유: Codex에 Paseo 도구 없음(사용자 승인 2026-11-25) |
+| `project-coordinator` | claude/Sonnet · auto · high | `roles.project_coordinator`: Luna high → 대체 Terra high | Orca 호스트 값은 Luna high → Terra high(1.5.0 그대로). **Paseo 호스트 값은 Sonnet high, 대체 없음**(json 1.6.0 반영, 5절 P2). 프로필과 `--host paseo` 결과가 일치한다 |
+| `dev-l1-simple` | codex/Luna · auto · medium | `levels.1`: Luna medium | 일치 |
+| `dev-l2-general` | codex/Luna · auto · high | `levels.2`: Luna high → Sonnet high | 일치(대체는 프로필 없음, 필요 시 Sonnet high로 수동 구성) |
+| `dev-l3-complex` | claude/Sonnet · auto · high | `levels.3`: Sonnet high → Terra high | 일치 |
+| `l4-critical` | claude/Opus · auto · high | `levels.4`: Opus high → Sol high | 일치 |
+| `l5-last-resort` | claude/Fable · auto · high | `levels.5`: Fable high → Astra high | 일치 |
+| `review-codex-work` | claude/Sonnet · **plan** · medium | `code_review_codex`: Sonnet medium(중요 시 `important_review_codex` Sonnet high) | 일치. plan 모드로 읽기 전용 |
+| `review-claude-work` | codex/Terra · auto · high | `code_review_claude`: Terra high → Luna high | 모델 일치. 읽기 전용이 모드로 강제되지 않는다(메모: "Instruct read-only"). `features.plan_mode=true`를 켜는 것을 권장하나(제안 P6, 미적용: `sync`가 `features`를 관리하지 않으므로 사용자가 프로필 설정에 직접 반영) 지침 수준 보호일 뿐 **강제가 아니다**. 읽기 전용 증거는 리뷰 전후 `git status`/diff 무변경 검사(필수). 2.1절 |
+| `lookup` | codex/Luna · auto · medium | `roles.lookup`: Luna medium, `log_summary`: Luna low | 일치(log_summary는 thinking low로 변경해 생성) |
 
 위 10개는 `paseo_profiles`의 비임시 항목이며 `check`는 JSON 파생값과 실제 프로필이 같다고 보고한다(2026-11-25 실제 `~/.paseo/config.json` 읽기 전용 점검: `drift: false`, 변경 0). 임시(provisional) 항목 3개는 6.1절.
+
+표에는 모델 계열만 적는다. `check`와 `sync`는 라우터와 같은 방법으로 계열의 최신 지원 버전을 구해 프로필의 `model`과 대조한다(사용자 고정 우선, 1.8.1부터).
 
 ### 2.1 Codex 리뷰어 읽기 전용 (Q3, 2026-11-25 확정)
 
@@ -82,7 +84,7 @@
 
 ## 5. `model-routing.json` 변경 제안과 반영 상태 (1.7.0, 2026-11-25)
 
-정본 `model-routing.json`은 1.8.0이며 변경 이력(`changelog`)을 포함한다. 1.8.0(2026-12-23)은 `claude_family`를 추가해 Claude 버전도 Codex처럼 계열 안에서 자동 해석한다. 아래의 Fable 5-2 미채택 기록은 1.7.0 당시 상태이며, 1.8.0부터는 사용자 고정(`pins.json`·`version_pin`)이 없으면 5-2로 해석한다. 1.7.0은 `docs/paseo-policy-source`의 1.6.0(P1~P4)과 main의 58037de(번호 없는 1.6.0)를 합치고 P5를 적용한 것이다. 1.6.0과 달리 **Orca·codex 호스트 출력도 바뀐다**(LEVEL 2 수평 단계: 실패 1회 뒤 두 번째 시도가 Luna에서 Terra로 간다). 그 밖에 `failed_family`·`failed_models`·`implementer_family` 입력, `cross_family_review`, `premium_requires_reason`, 모델 id 갱신이 들어갔다. 1.7.2(2026-12-23)는 opus를 `claude-opus-5-6`, sonnet을 `claude-sonnet-5-6`으로 올렸다. Paseo가 5-5를 `legacy`로 표시해 Task Radar 작업 준비가 거절했기 때문이다. 두 id는 Claude Code에서 high로 실행을 확인했고 Paseo Worker 실행은 미검증이다.
+정본 `model-routing.json`은 1.8.1이며 변경 이력(`changelog`)을 포함한다. 1.8.1(2026-12-23)은 프로필 점검·동기화도 자동 해석한 버전을 쓰게 하고 `alias_observed`를 제거했다. 새 버전이 나오면 `check`가 드리프트로 알리고 `sync`로 반영한다. 아래 P1~P6의 정확한 ID는 당시 기록이다. 1.8.0(2026-12-23)은 `claude_family`를 추가해 Claude 버전도 Codex처럼 계열 안에서 자동 해석한다. 아래의 Fable 5-2 미채택 기록은 1.7.0 당시 상태이며, 1.8.0부터는 사용자 고정(`pins.json`·`version_pin`)이 없으면 5-2로 해석한다. 1.7.0은 `docs/paseo-policy-source`의 1.6.0(P1~P4)과 main의 58037de(번호 없는 1.6.0)를 합치고 P5를 적용한 것이다. 1.6.0과 달리 **Orca·codex 호스트 출력도 바뀐다**(LEVEL 2 수평 단계: 실패 1회 뒤 두 번째 시도가 Luna에서 Terra로 간다). 그 밖에 `failed_family`·`failed_models`·`implementer_family` 입력, `cross_family_review`, `premium_requires_reason`, 모델 id 갱신이 들어갔다. 1.7.2(2026-12-23)는 opus를 `claude-opus-5-6`, sonnet을 `claude-sonnet-5-6`으로 올렸다. Paseo가 5-5를 `legacy`로 표시해 Task Radar 작업 준비가 거절했기 때문이다. 두 id는 Claude Code에서 high로 실행을 확인했고 Paseo Worker 실행은 미검증이다.
 
 - **P1 host 추가 — 반영.** `hosts.paseo = {"tools": ["claude","codex"], "orchestrator_tools": ["claude"], "alternatives_key": "paseo_alternatives", "task_routes_key": "task_routes", "default_mode_id": "auto", ...}`. 라우터는 `--host paseo` 출력으로 `paseo_create_agent`·`paseo_profile`·`paseo_review`를 내고 Paseo 호스트에서는 `orca_worker_args`를 비운다. 작업 유형 경로(`task_routes`)는 Orca와 Paseo가 공유한다. 모든 레벨·역할에 `paseo` 항목이 있다(레벨은 Orca 값과 동일).
 - **P2 역할 기본값 — 반영(Q7 결정됨).** Paseo 호스트에서 `root_orchestrator`·`project_coordinator`는 Sonnet high이고 대체가 없다(`paseo_alternatives: []`). `orchestrator: true` 역할은 `orchestrator_tools`(Claude)만 후보가 되므로 Codex는 제외되고, 사용할 수 없으면 `blocked_no_available_model`(종료 40)이다. 승격으로 레벨이 올라간 뒤와 수평 단계의 Terra는 Worker로 취급한다. 로더는 오케스트레이터 역할의 프로필이 `orchestrator_tools` 밖의 도구를 쓰면 거부한다. **Orca 호스트의 `project_coordinator` 대체 목록(Terra high)에는 Sonnet high를 추가하지 않았다.**
@@ -116,7 +118,7 @@
 
 `python3 -B -m ai_policy.paseo check [--config <config.json>] [--policy <model-routing.json>] [--model-catalog <models_cache.json>] [--paseo-models <list_models.json>]`
 
-종료 코드 0 = 드리프트 없음, 1 = 드리프트(관리 프로필의 `provider`/`model`/`modeId`/`thinkingOptionId` 불일치(effort가 null인 프로필에 값이 남은 경우 포함), 비임시 프로필 누락, 같은 id 중복), 2 = 입력 오류(`{"schema":1,"error":"<코드>"}`). `notes_differ`, 임시 프로필 누락(`missing_provisional`), `unmanaged_profiles`, Codex의 `newer_generation_available:<id>`·`catalog_stale_or_missing`, Claude의 `newer_alias_observed`·`--paseo-models`가 주는 `newer_available`은 정보일 뿐 종료 코드에 영향이 없다. 기본 `--config`는 `~/.paseo/config.json`이다. 파일을 쓰지 않고 Paseo를 호출하지 않는다.
+종료 코드 0 = 드리프트 없음, 1 = 드리프트(관리 프로필의 `provider`/`model`/`modeId`/`thinkingOptionId` 불일치(effort가 null인 프로필에 값이 남은 경우 포함), 비임시 프로필 누락, 같은 id 중복), 2 = 입력 오류(`{"schema":1,"error":"<코드>"}`). `notes_differ`, 임시 프로필 누락(`missing_provisional`), `unmanaged_profiles`, Codex의 `newer_generation_available:<id>`·`catalog_stale_or_missing`, Claude의 `--paseo-models`가 주는 `newer_available`은 정보일 뿐 종료 코드에 영향이 없다. 기본 `--config`는 `~/.paseo/config.json`이다. 파일을 쓰지 않고 Paseo를 호출하지 않는다.
 
 ### 6.3 `sync`와 `--restore`
 

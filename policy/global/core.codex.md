@@ -1,4 +1,4 @@
-# Codex Global Model Routing and Hybrid Orchestration Policy (cost-first, 1.5.4)
+# Codex Global Model Routing and Hybrid Orchestration Policy (cost-first, 1.5.5)
 
 Updated: 2026-12-23. Apply at every session start and throughout the task. This user-level policy is in the effective `CODEX_HOME` (normally `~/.codex`) and can be superseded by a non-empty global `AGENTS.override.md`. Preserve higher-priority system/developer instructions, project guidance, security requirements, and explicit user instructions. A policy describes routing; it does not change the active model. Claim a model switch only when the runtime or spawn explicitly selected it. Canonical routing values: `~/Project/ETC/ai-agent-policy/policy/model-routing.json`; run `python3 -B -m ai_policy.routing --host codex ...` from that repo to resolve the current route.
 

@@ -12,8 +12,8 @@ import secrets
 import stat
 
 from .bundle import PolicyError, digest, encode
-from .catalogs import CLAUDE_ID, claude_version as _claude_version, load_claude_catalog
-from .routing import _claude_id, _profile_target, load_codex_model_catalog, load_config, paseo_profile_spec, resolve_codex_family
+from .catalogs import CLAUDE_ID, claude_version as _claude_version, load_claude_catalog, load_paseo_snapshot, load_pins
+from .routing import _claude_id, _profile_target, load_codex_model_catalog, load_config, model_resolver, paseo_profile_spec, resolve_codex_family
 
 DEFAULT_PASEO_CONFIG=Path.home()/'.paseo'/'config.json'
 
@@ -25,7 +25,7 @@ def default_state_dir(config_path):
     return base/'ai-policy'/'paseo-sync'/digest(os.path.abspath(config_path).encode('utf-8'))[:8]
 
 def _state_dir(a): return a.state_dir if a.state_dir is not None else default_state_dir(a.config)
-ALIAS_NOTE='claude ids are pinned exact ids; whether an alias now resolves elsewhere needs a live Paseo list_models check (not done offline)'
+ALIAS_NOTE='model versions come from local catalogs; whether Paseo offers a newer one needs a live list_models check (not done offline)'
 
 def _codex_family(model_id):
     m=re.fullmatch(r'gpt-\d+(?:\.\d+)*-([a-z0-9]+)', model_id or '')
@@ -57,12 +57,24 @@ def _read_models(path):
     if not isinstance(items, list) or any(not isinstance(x, dict) or not isinstance(x.get('id'), str) for x in items): raise PolicyError('paseo_models_invalid')
     return [x['id'] for x in items]
 
-def _managed(config):
-    """Managed profiles: id -> (derived spec, model alias). Only paseo_profiles defines this set; features (plan_mode) are never managed."""
-    return {pid: (paseo_profile_spec(config, pid), _profile_target(config, config['paseo_profiles'][pid])[0]) for pid in config.get('paseo_profiles', {})}
+def _resolver(config, a, catalog):
+    """The router's own version choice, so profiles and routing name the same model."""
+    pins, error=load_pins(a.pins)
+    pick=model_resolver(config, model_catalog=catalog, claude_catalog=load_claude_catalog(a.claude_catalog) or {},
+                        paseo_snapshot=load_paseo_snapshot(a.paseo_snapshot), pins=pins, pins_error=error)
+    def resolve(alias, effort):
+        chosen, written=pick(alias, effort)[0], config['models'][alias]['id']
+        # An old Codex catalog may list only earlier generations; a profile never moves below the written id.
+        a, b=_generation(chosen), _generation(written)
+        return written if a and b and a<b else chosen
+    return resolve
 
-def check_profiles(config, profiles, *, model_catalog=None, paseo_models=None, claude_catalog=None):
-    managed=_managed(config)
+def _managed(config, resolve=None):
+    """Managed profiles: id -> (derived spec, model alias). Only paseo_profiles defines this set; features (plan_mode) are never managed."""
+    return {pid: (paseo_profile_spec(config, pid, resolve), _profile_target(config, config['paseo_profiles'][pid])[0]) for pid in config.get('paseo_profiles', {})}
+
+def check_profiles(config, profiles, *, model_catalog=None, paseo_models=None, claude_catalog=None, resolve=None):
+    managed=_managed(config, resolve)
     seen, dup={}, set()
     for x in profiles:
         if x['id'] in seen: dup.add(x['id'])
@@ -86,10 +98,7 @@ def check_profiles(config, profiles, *, model_catalog=None, paseo_models=None, c
             row['notes_differ']=want['notes'] is not None and got.get('notes')!=want['notes']
         if want['provisional']: row['provisional']=True
         if model['tool']=='claude':
-            row['info'].append('pinned:'+want['model'])
-            seen_alias=model.get('alias_observed')
-            if isinstance(seen_alias, dict) and seen_alias.get('id')!=want['model']:
-                row['info'].append('newer_alias_observed:%s on %s; not adopted, upgrade only by explicit sync'%(seen_alias.get('id'), seen_alias.get('observed_on')))
+            row['info'].append(('resolved:' if resolve else 'pinned:')+want['model'])
             if claude_catalog is not None and model.get('claude_family') and not model.get('version_pin'):
                 r_id=_claude_id(model, claude_catalog, want['thinkingOptionId'], None)[0]
                 row['claude_resolution']={'pinned':want['model'],'resolved':r_id or want['model'],'resolution':'claude_catalog' if r_id else 'pinned_fallback'}
@@ -259,9 +268,9 @@ def _refusal(config, alias, current_model, desired_model, model_catalog):
     a, b=_claude_version(desired_model), _claude_version(current_model)
     return 'downgrade' if a and b and a[0]==b[0] and a[1]<b[1] else None
 
-def plan_sync(raw, config_path, config, *, model_catalog, state, include_provisional, overwrite):
+def plan_sync(raw, config_path, config, *, model_catalog, state, include_provisional, overwrite, resolve=None):
     data, profiles=_parse(raw)
-    managed=_managed(config)
+    managed=_managed(config, resolve)
     by_id={}
     for x in profiles:
         if x['id'] in managed and x['id'] in by_id: raise PolicyError('duplicate_profile_id')
@@ -333,7 +342,8 @@ def run_sync(a):
     overwrite={x for chunk in (a.overwrite or []) for x in chunk.split(',') if x}
     if overwrite-set(config['paseo_profiles']): raise PolicyError('overwrite_unknown_id')
     raw=_read_bytes(a.config)
-    plan=plan_sync(raw, a.config, config, model_catalog=catalog, state=_load_state(_state_dir(a), a.config), include_provisional=a.include_provisional, overwrite=overwrite)
+    plan=plan_sync(raw, a.config, config, model_catalog=catalog, state=_load_state(_state_dir(a), a.config), include_provisional=a.include_provisional, overwrite=overwrite,
+                   resolve=_resolver(config, a, catalog))
     _verify_hash(a.plan_sha256, plan)
     body=plan['body']; code=1 if body['conflicts'] or body['refusals'] else 0
     if a.plan_sha256 is None: return _result(body, plan['plan_sha256'], False, dry_run=True), code
@@ -422,6 +432,10 @@ def main(argv=None):
     s.add_argument('--config', type=Path, default=DEFAULT_PASEO_CONFIG, help='Paseo config.json (default ~/.paseo/config.json)')
     s.add_argument('--policy', help='model-routing.json; defaults to the repository policy')
     s.add_argument('--model-catalog', help='Codex model cache JSON; defaults to CODEX_HOME/models_cache.json')
+    s.add_argument('--claude-catalog', help='Claude model catalog JSON; defaults to the newest Claude Code model cache')
+    for x in (q, s):
+        x.add_argument('--paseo-snapshot', help='Paseo model snapshot JSON; defaults to the one written by model-policy scan')
+        x.add_argument('--pins', help='User version pins JSON; defaults to ~/.config/ai-agent-policy/model-policy/pins.json')
     s.add_argument('--state-dir', type=Path, default=None, help='last-applied state and backups (default ${XDG_STATE_HOME:-~/.local/state}/ai-policy/paseo-sync/<sha256(abs config path)[:8]>)')
     s.add_argument('--include-provisional', action='store_true', help='also create missing provisional profiles')
     s.add_argument('--overwrite', action='append', metavar='ID[,ID...]', help='write these managed profiles even if hand-edited (never overrides refused:*)')
@@ -433,7 +447,8 @@ def main(argv=None):
             if a.restore and (a.include_provisional or a.overwrite): raise PolicyError('restore_incompatible_flags')
             value, code=(run_restore if a.restore else run_sync)(a)
             print(json.dumps(value, sort_keys=True)); return code
-        value=check_profiles(load_config(a.policy), _read(a.config), model_catalog=load_codex_model_catalog(a.model_catalog),
+        config=load_config(a.policy); catalog=load_codex_model_catalog(a.model_catalog)
+        value=check_profiles(config, _read(a.config), model_catalog=catalog, resolve=_resolver(config, a, catalog),
                              paseo_models=_read_models(a.paseo_models) if a.paseo_models else None, claude_catalog=load_claude_catalog(a.claude_catalog))
     except PolicyError as e:
         print(json.dumps({'schema':1,'error':str(e)}, sort_keys=True)); return 2

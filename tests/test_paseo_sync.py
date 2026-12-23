@@ -12,7 +12,7 @@ from unittest import mock
 
 from ai_policy import paseo
 from ai_policy.bundle import PolicyError
-from tests.test_paseo import BASE, fixture, fresh
+from tests.test_paseo import BASE, OFFLINE, fixture, fresh
 
 LUNA={'slug':'gpt-6-luna','visibility':'list','supported_in_api':True}
 TERRA={'slug':'gpt-6.1-terra','visibility':'list','supported_in_api':True}
@@ -46,7 +46,7 @@ class Env:
     def cleanup(self):
         import shutil; shutil.rmtree(self.d, ignore_errors=True)
     def args(self, *extra, plan=None):
-        a=['sync','--config',str(self.cfg),'--state-dir',str(self.state),'--model-catalog',str(self.catalog)]+list(extra)
+        a=['sync','--config',str(self.cfg),'--state-dir',str(self.state),'--model-catalog',str(self.catalog)]+OFFLINE+list(extra)
         return a+(['--plan-sha256',plan] if plan else [])
     def run(self, *extra, plan=None, argv=None):
         b=io.StringIO()
@@ -297,16 +297,16 @@ class SyncRuleTests(unittest.TestCase):
                 self.assertEqual(e.snap(), before)
 
     def test_never_downgrade_and_overwrite_does_not_override_refusal(self):
-        e=Env(self, live_like(lambda ps: (edited('dev-l1-simple', model='gpt-7-luna')(ps), edited('l5-last-resort', model='claude-fable-5-2')(ps),
+        e=Env(self, live_like(lambda ps: (edited('dev-l1-simple', model='gpt-7-luna')(ps), edited('l5-last-resort', model='claude-fable-5-9')(ps),
                                           edited('l4-critical', model='claude-opus-5-4')(ps))), catalog=FRESH_CATALOG())
-        e.seed({'dev-l1-simple':{'model':'gpt-7-luna'},'l5-last-resort':{'model':'claude-fable-5-2'},'l4-critical':{'model':'claude-opus-5-4'}})
+        e.seed({'dev-l1-simple':{'model':'gpt-7-luna'},'l5-last-resort':{'model':'claude-fable-5-9'},'l4-critical':{'model':'claude-opus-5-4'}})
         code, out=e.apply('--overwrite','dev-l1-simple,l5-last-resort')
         self.assertEqual(code, 1)
         self.assertEqual(out['profiles']['dev-l1-simple']['action'], 'refused:downgrade')
         self.assertEqual(out['profiles']['l5-last-resort']['action'], 'refused:downgrade')
         self.assertEqual(out['profiles']['l4-critical']['action'], 'update')      # upgrade to the pinned id is fine
         new=e.loaded(); self.assertEqual((profile(new,'dev-l1-simple')['model'], profile(new,'l5-last-resort')['model'], profile(new,'l4-critical')['model']),
-                                         ('gpt-7-luna','claude-fable-5-2','claude-opus-5-6'))
+                                         ('gpt-7-luna','claude-fable-5-9','claude-opus-5-6'))
 
     def test_cross_family_codex_change_is_not_a_downgrade_but_same_family_is(self):
         for pid, current, want in (('dev-l1-simple','gpt-6.1-terra','gpt-6-luna'), ('review-claude-work','gpt-6.2-sol','gpt-6.1-terra')):
@@ -325,11 +325,23 @@ class SyncRuleTests(unittest.TestCase):
         e=Env(self, live_like(edited('dev-l1-simple', model='gpt-5-luna')), catalog=FRESH_CATALOG()); e.seed({'dev-l1-simple':{'model':'gpt-5-luna'}})
         code, out=e.apply(); self.assertEqual((code, out['changes']), (0, 1)); self.assertEqual(profile(e.loaded(),'dev-l1-simple')['model'], 'gpt-6-luna')
 
-    def test_claude_profiles_keep_pinned_id_despite_newer_alias(self):
-        e=Env(self)                      # fixture already at the pinned ids; policy records a newer observed alias for fable
+    def test_claude_profiles_without_a_catalog_use_the_written_id(self):
+        e=Env(self)
         code, out=e.apply(); self.assertEqual((code, out['changes']), (0, 0))
         e=Env(self, live_like(edited('l5-last-resort', model='claude-fable-5-0'))); e.seed({'l5-last-resort':{'model':'claude-fable-5-0'}})
-        code, out=e.apply(); self.assertEqual(profile(e.loaded(),'l5-last-resort')['model'], 'claude-fable-5-1')
+        code, out=e.apply(); self.assertEqual(profile(e.loaded(),'l5-last-resort')['model'], 'claude-fable-5-2')
+
+    def test_claude_profiles_follow_the_newest_version_and_respect_pins(self):
+        def env():
+            e=Env(self)
+            (e.d/'claude.json').write_text(json.dumps(fresh([{'id':i,'efforts':['medium','high']} for i in ('claude-opus-5-6','claude-opus-6-1')])))
+            (e.d/'pins.json').write_text(json.dumps({'schema':1,'models':{'opus':'claude-opus-5-6'}}))
+            e.apply(); return e
+        e=env(); code, out=e.apply('--claude-catalog', str(e.d/'claude.json'))
+        self.assertEqual((code, out['changes'], profile(e.loaded(),'l4-critical')['model']), (0, 1, 'claude-opus-6-1'))
+        self.assertEqual(e.dry()[1]['profiles']['l4-critical']['action'], 'refused:downgrade')   # losing the catalog never moves it back
+        e=env(); code, out=e.apply('--claude-catalog', str(e.d/'claude.json'), '--pins', str(e.d/'pins.json'))
+        self.assertEqual((code, out['changes'], profile(e.loaded(),'l4-critical')['model']), (0, 0, 'claude-opus-5-6'))
 
     def test_provisional_only_created_with_flag(self):
         e=Env(self, catalog=FRESH_CATALOG())
@@ -341,7 +353,7 @@ class SyncRuleTests(unittest.TestCase):
         code, out=e.apply('--include-provisional'); self.assertEqual((code, out['changes']), (0, 3))
         self.assertEqual(ids()[-3:], ['scout','ui-verify','l5-alt-astra'])
         scout=profile(e.loaded(),'scout'); self.assertEqual((scout['modeId'], 'thinkingOptionId' in scout, scout['model']), ('plan', False, 'claude-haiku-5-5'))
-        self.assertEqual(profile(e.loaded(),'l5-alt-astra')['model'], 'gpt-6.2-astra')
+        self.assertEqual(profile(e.loaded(),'l5-alt-astra')['model'], 'gpt-6.3-astra')
 
     def test_duplicate_managed_id_is_an_error(self):
         e=Env(self, live_like(lambda ps: ps.append(dict(ps[1])))); before=e.snap()

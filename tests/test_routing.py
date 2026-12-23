@@ -354,7 +354,7 @@ class FailedFamilyTests(unittest.TestCase):
         x=self.l5(failed_family='claude')
         self.assertEqual((x['level'], x['action'], x['premium'], x['fallback_used']), (5, 'escalate', True, False))
         self.assertIn('l5_opposite_family:astra', x['reasons'])
-        self.assertEqual(x['paseo_create_agent']['provider'], 'codex/gpt-6.2-astra')
+        self.assertEqual(x['paseo_create_agent']['provider'], 'codex/gpt-6.3-astra')
         # level 5 retry/handoff keep the same selection
         x=r(host='paseo', level=5, failures=1, failure_kind='verification', failed_family='claude'); self.assertEqual((x['action'], x['alias']), ('retry','astra'))
 
@@ -424,7 +424,7 @@ class CliNewInputsTests(unittest.TestCase):
         code, x=run('--host','paseo','--level','4','--failures','2','--failure-kind','verification','--failed-family','claude',*nc)
         self.assertEqual((code, x['alias'], x['orca_worker_args']), (0, 'astra', []))
         code, x=run('--host','orca','--level','4','--failures','2','--failure-kind','verification','--failed-family','claude',*nc)
-        self.assertEqual((code, x['alias'], x['orca_worker_args'][:4]), (0, 'astra', ['--agent','codex','--model','gpt-6.2-astra']))
+        self.assertEqual((code, x['alias'], x['orca_worker_args'][:4]), (0, 'astra', ['--agent','codex','--model','gpt-6.3-astra']))
         code, x=run('--host','orca','--level','4','--available','sol','--failed-model','sol',*nc)
         self.assertEqual((code, x['action']), (40, 'blocked_no_available_model'))
         self.assertEqual(run('--host','paseo','--level','4','--failed-family','gemini',*nc), (30, {'schema':1,'error':'unknown_failed_family'}))

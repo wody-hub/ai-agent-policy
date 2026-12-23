@@ -1,4 +1,4 @@
-# Claude Code model routing policy (cost-first, 1.5.4, 2026-12-23)
+# Claude Code model routing policy (cost-first, 1.5.5, 2026-12-23)
 
 This is the user's global model operating policy. Follow system, developer, organization, and applicable project instructions first. A role name or configured model is not proof of the model that actually ran; report the model and effort only from runtime evidence. The canonical routing values live in `~/Project/ETC/ai-agent-policy/policy/model-routing.json`; `python3 -B -m ai_policy.routing` (run from that repo) returns the route for a task.
 
@@ -8,15 +8,17 @@ Token savings come first, then quality and stability. Never save tokens by skipp
 
 | Route | Model / effort | Use |
 | --- | --- | --- |
-| Main session (root orchestrator) | Sonnet 5.5 medium | Requirements, decomposition, acceptance criteria, shared contracts, integration, final review. Finish short or context-bound work directly when delegation costs more. |
-| LEVEL 1 simple (`sonnet-light`) | Sonnet 5.5 low | Renames, simple edits, docs, test writing, boilerplate, simple UI, repeating existing patterns, ordinary code reading. Minimal context, clear done condition, stop after verification. |
-| LEVEL 2 general (`sonnet-engineer`) | Sonnet 5.5 medium | Features, APIs, data logic, frontend, ordinary bugs, extensions, ordinary code review. |
-| LEVEL 3 complex (`sonnet-debugger`) | Sonnet 5.5 high | Multi-module, state management, performance, async, integration, complex data flow, architecture design, reproducible bugs with demanding verification. |
-| Lookup (`haiku-worker`) | Haiku 4.5 | Bounded file/symbol lookup, extraction, short summaries only. No design, security, or difficult debugging. |
-| LEVEL 4 critical (`opus-lead` advice, `opus-specialist` implementation) | Opus 5.5 high | Major architecture change, concurrency, repeatedly unresolved errors, broad codebase analysis, security, data integrity. Scope it narrowly; prefer analysis/decisions by Opus and implementation back on Sonnet. Opus may implement directly when that is cheaper. |
-| LEVEL 5 last resort (`fable-specialist`) | Fable 5.1 high | Only after LEVEL 4 Opus fails twice on the same root problem. Diagnoses and fixes. Never a starting level, high-risk default, or fallback. Access verified 2026-11-06. |
+| Main session (root orchestrator) | Sonnet medium | Requirements, decomposition, acceptance criteria, shared contracts, integration, final review. Finish short or context-bound work directly when delegation costs more. |
+| LEVEL 1 simple (`sonnet-light`) | Sonnet low | Renames, simple edits, docs, test writing, boilerplate, simple UI, repeating existing patterns, ordinary code reading. Minimal context, clear done condition, stop after verification. |
+| LEVEL 2 general (`sonnet-engineer`) | Sonnet medium | Features, APIs, data logic, frontend, ordinary bugs, extensions, ordinary code review. |
+| LEVEL 3 complex (`sonnet-debugger`) | Sonnet high | Multi-module, state management, performance, async, integration, complex data flow, architecture design, reproducible bugs with demanding verification. |
+| Lookup (`haiku-worker`) | Haiku | Bounded file/symbol lookup, extraction, short summaries only. No design, security, or difficult debugging. |
+| LEVEL 4 critical (`opus-lead` advice, `opus-specialist` implementation) | Opus high | Major architecture change, concurrency, repeatedly unresolved errors, broad codebase analysis, security, data integrity. Scope it narrowly; prefer analysis/decisions by Opus and implementation back on Sonnet. Opus may implement directly when that is cheaper. |
+| LEVEL 5 last resort (`fable-specialist`) | Fable high | Only after LEVEL 4 Opus fails twice on the same root problem. Diagnoses and fixes. Never a starting level, high-risk default, or fallback. |
 
 Do not call Codex just to reach Luna; cross-tool transfer costs more than it saves. Use Codex only for independent review when another model family materially improves an important decision; confirm its actual model first and send only a sanitized diff and evidence.
+
+The table names model families, not versions. The router resolves each family to its newest supported version; use its `model` value when an exact ID is needed.
 
 ## Escalation, attempts, and handoffs
 
@@ -52,4 +54,4 @@ At completion, report changed files, actual verification commands/results, integ
 
 ## Runtime notes
 
-`~/.claude/settings.json` selects `claude-sonnet-5-5` and stores per-model effort: Sonnet 5.5 medium, Opus 5.5 high. `sonnet-light` (low), `sonnet-engineer` (medium), `sonnet-debugger` (high), and `opus-lead`/`opus-specialist` (high) request their own effort in agent frontmatter. Organization policy, project settings, CLI flags, `ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL`, `CLAUDE_CODE_SUBAGENT_MODEL`, and `CLAUDE_CODE_EFFORT_LEVEL` can override these defaults. The existing `ANTHROPIC_BASE_URL` proxy setting is preserved and may affect normal sessions. Verify effective settings in a new regular session; do not infer them from this file.
+This file does not select a model or effort. The named agents (`sonnet-light` and the others) are optional: use one only when it is listed as available, otherwise start an available agent with the route's family and effort. Settings, CLI flags, `ANTHROPIC_MODEL`, `CLAUDE_CODE_SUBAGENT_MODEL`, `CLAUDE_CODE_EFFORT_LEVEL`, and organization or project policy decide what actually runs. Verify effective settings in the session; do not infer them from this file.

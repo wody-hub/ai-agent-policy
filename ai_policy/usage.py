@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 
 from .bundle import PolicyError
+from .catalogs import claude_version, codex_version
 from .routing import load_config
 
 OUTCOMES=Path('~/.config/ai-agent-policy/usage/outcomes.jsonl')
@@ -154,10 +155,12 @@ def report(config, claude=None, codex=None, outcomes=()):
     if not out: nc.append('outcomes')
     minn=(config.get('recommendation') or {}).get('min_samples', 5)
     # Recommendations tune default routes only; escalation/last-resort tiers stay governed by routing rules.
-    gated={x for a, m in config['models'].items() if m['tier'] in config['limits'].get('premium_tiers', ()) for x in (a, m['id'])}
+    # Any version of a premium family is gated: logs keep the version that ran, which can differ from the written id.
+    family=lambda x: (claude_version(x) or codex_version(x) or (x,))[0]
+    gated={x for a, m in config['models'].items() if m['tier'] in config['limits'].get('premium_tiers', ()) for x in (a, family(m['id']))}
     recs={}
     for t, ms in by_type.items():
-        cand=[(m, stats[t, m]) for m in sorted(ms) if m not in gated and stats[t, m][0]>=minn and stats[t, m][1]>0]
+        cand=[(m, stats[t, m]) for m in sorted(ms) if family(m) not in gated and stats[t, m][0]>=minn and stats[t, m][1]>0]
         recs[t]='insufficient_data'
         for metric, idx in (('cost_per_successful_task', 2), ('tokens_per_successful_task', 3)):
             if cand and all(s[idx] is not None for _, s in cand):
