@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "note": "Weights are percentages per role. Only measured numbers are scored; a criterion without a measurement is reported as missing and lowers coverage instead of being guessed.",
+  "blended_price": {"input": 3, "output": 1, "note": "Relative cost assumes three input tokens per output token, without cache discounts."},
+  "min_coverage_for_ranking": 0.5,
+  "agent_level_metrics": ["artificial_analysis_coding_agent"],
+  "agent_level_note": "These score a model together with the agent that runs it, which is how it would be used, so they are compared across agents.",
+  "min_score_gain_for_proposal": 0.05,
+  "proposal_limits": {"max_cost_ratio": 2.0, "max_effort": "high", "max_quality_drop": 0.05,
+    "note": "A proposal may not cost more than this multiple of the current assignment per task, raise the effort above max_effort, or lose more than max_quality_drop of the measured quality (the score without cost and speed). Stronger but costlier choices are only shown as a quality option for the user to decide."},
+  "metrics": {
+    "reasoning": {"ids": ["artificial_analysis_intelligence"], "higher_is_better": true},
+    "coding": {"ids": ["artificial_analysis_coding_agent", "artificial_analysis_coding", "swe_bench_verified", "swe_bench_pro", "frontiercode"], "higher_is_better": true},
+    "defect_finding": {"ids": ["code_review_recall"], "higher_is_better": true},
+    "terminal": {"ids": ["terminal_bench"], "higher_is_better": true},
+    "automation": {"ids": ["automation_bench", "automation_bench_aa", "tool_use"], "higher_is_better": true},
+    "context": {"ids": ["long_context"], "higher_is_better": true},
+    "cost": {"ids": ["cost_per_task"], "higher_is_better": false, "fallback": "blended_price"},
+    "speed": {"ids": ["time_per_task"], "higher_is_better": false, "fallback": "output_tokens_per_sec"}
+  },
+  "roles": {
+    "root_orchestrator": {
+      "reasoning_judgment": {"weight": 25, "metric": "reasoning"},
+      "context_and_requirements": {"weight": 25, "metric": "context"},
+      "agent_direction_and_collaboration": {"weight": 20, "metric": null},
+      "verification": {"weight": 15, "metric": null},
+      "long_run_stability": {"weight": 10, "metric": null},
+      "cost": {"weight": 5, "metric": "cost"}
+    },
+    "sub_orchestrator": {
+      "understanding_and_decomposition": {"weight": 20, "metric": "reasoning"},
+      "context_and_instructions": {"weight": 20, "metric": "context"},
+      "coding": {"weight": 20, "metric": "coding"},
+      "agent_management": {"weight": 15, "metric": null},
+      "cost": {"weight": 20, "metric": "cost"},
+      "speed": {"weight": 5, "metric": "speed"}
+    },
+    "developer": {
+      "coding": {"weight": 30, "metric": "coding"},
+      "code_and_architecture_understanding": {"weight": 20, "metric": "reasoning"},
+      "requirements": {"weight": 15, "metric": null},
+      "self_verification": {"weight": 15, "metric": "terminal"},
+      "cost": {"weight": 15, "metric": "cost"},
+      "speed": {"weight": 5, "metric": "speed"}
+    },
+    "simple": {
+      "cost": {"weight": 30, "metric": "cost"},
+      "instruction_following": {"weight": 25, "metric": null},
+      "accuracy": {"weight": 20, "metric": "coding"},
+      "speed": {"weight": 15, "metric": "speed"},
+      "tool_stability": {"weight": 10, "metric": "automation"}
+    },
+    "reviewer": {
+      "defect_finding": {"weight": 30, "metric": "defect_finding"},
+      "logic_verification": {"weight": 25, "metric": "reasoning"},
+      "missing_requirement_detection": {"weight": 20, "metric": null},
+      "codebase_understanding": {"weight": 15, "metric": "terminal"},
+      "cost": {"weight": 10, "metric": "cost"}
+    }
+  },
+  "quality_first_tasks": ["requirements", "decomposition", "architecture", "db_design", "security_review", "release_validation"]
+}

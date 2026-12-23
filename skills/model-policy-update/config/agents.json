@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "note": "Agents that discovery looks for. Add an entry to watch another CLI or app; no code change is needed for installation and version checks.",
+  "agents": [
+    {"id": "claude", "vendor": "Anthropic", "name": "Claude Code", "commands": ["claude"], "catalog": "claude", "paseo_provider": "claude", "api_key_env": ["ANTHROPIC_API_KEY"]},
+    {"id": "codex", "vendor": "OpenAI", "name": "Codex", "commands": ["codex"], "catalog": "codex", "paseo_provider": "codex", "api_key_env": ["OPENAI_API_KEY"]},
+    {"id": "gemini", "vendor": "Google", "name": "Gemini CLI", "commands": ["gemini"], "catalog": null, "paseo_provider": "gemini", "api_key_env": ["GEMINI_API_KEY", "GOOGLE_API_KEY"]},
+    {"id": "antigravity", "vendor": "Google", "name": "Antigravity", "commands": ["agy", "antigravity"], "apps": ["/Applications/Antigravity.app"], "catalog": null, "paseo_provider": "antigravity", "api_key_env": []}
+  ]
+}

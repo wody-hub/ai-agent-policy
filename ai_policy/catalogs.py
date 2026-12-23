@@ -85,15 +85,20 @@ def _claude_catalog(data):
     out=[{'id':m['id'], 'efforts':_efforts(m)} for m in models if isinstance(m, dict) and isinstance(m.get('id'), str)]
     return {'fetched_at':fetched, 'models':out}
 
-def load_claude_catalog(path=None, home=None):
-    """Claude Code's installed model cache (the newest one). The file name carries account ids and is never reported."""
-    if path is not None: return _claude_catalog(read_json(path))
+def claude_dir(home=None):
     env=os.environ.get('CLAUDE_CONFIG_DIR')
-    root=(Path(env) if env and home is None else _home(home)/'.claude')/'cache'/'model-catalog'
-    try: files=sorted(root.glob('*-cc.json'))[:64]
-    except OSError: return None
-    found=[c for c in (_claude_catalog(read_json(f)) for f in files) if c and parse_time(c['fetched_at'])]
-    return max(found, key=lambda c: parse_time(c['fetched_at'])) if found else None
+    return Path(env) if env and home is None else _home(home)/'.claude'
+
+def newest_claude_cache(home=None):
+    """(raw data, normalized catalog) of Claude Code's newest installed model cache. The file name carries account ids and is never reported."""
+    try: files=sorted((claude_dir(home)/'cache'/'model-catalog').glob('*-cc.json'))[:64]
+    except OSError: return None, None
+    found=[(data, _claude_catalog(data)) for data in map(read_json, files)]
+    found=[x for x in found if x[1] and parse_time(x[1]['fetched_at'])]
+    return max(found, key=lambda x: parse_time(x[1]['fetched_at'])) if found else (None, None)
+
+def load_claude_catalog(path=None, home=None):
+    return _claude_catalog(read_json(path)) if path is not None else newest_claude_cache(home)[1]
 
 def load_paseo_snapshot(path=None, home=None):
     """Paseo model list written by `model-policy scan`: {schema, fetched_at, providers: {claude: [{id, efforts}], codex: [...]}}."""
