@@ -49,7 +49,7 @@ class PaseoProfileConfigTests(unittest.TestCase):
         self.assertNotIn('paseo_roles', c)
         for pid in ('root-orchestrator','project-coordinator'):
             d=routing.paseo_profile_spec(c, pid)
-            self.assertEqual((d['provider'], d['model'], d['thinkingOptionId'], d['provisional']), ('claude','claude-sonnet-5-5','high',False))
+            self.assertEqual((d['provider'], d['model'], d['thinkingOptionId'], d['provisional']), ('claude','claude-sonnet-5-6','high',False))
         for pid in ('scout','ui-verify','l5-alt-astra'): self.assertTrue(c['paseo_profiles'][pid]['provisional'])
         self.assertEqual([k for k in c['paseo_profiles'] if '-sol' in routing.paseo_profile_spec(c, k)['model']], [])
         self.assertEqual(routing.paseo_profile_spec(c, 'l5-last-resort')['model'], 'claude-fable-5-1')
@@ -161,8 +161,8 @@ class PaseoModelsTests(unittest.TestCase):
         self.assertNotIn('newer_available', x['profiles']['dev-l1-simple'])   # codex profiles are not touched
 
     def test_versions_compare_numerically_and_are_sorted(self):
-        x=run(fixture(), models=ids('claude-opus-5-10','claude-opus-5-6','claude-opus-6','claude-opus-5-5'))[1]
-        self.assertEqual(x['profiles']['l4-critical']['newer_available'], ['claude-opus-5-6','claude-opus-5-10','claude-opus-6'])
+        x=run(fixture(), models=ids('claude-opus-5-10','claude-opus-5-7','claude-opus-6','claude-opus-5-6'))[1]
+        self.assertEqual(x['profiles']['l4-critical']['newer_available'], ['claude-opus-5-7','claude-opus-5-10','claude-opus-6'])
 
     def test_suffixed_dated_alias_and_unparseable_ids_are_ignored(self):
         junk=['claude-fable-5-2[1m]','claude-fable-5-3-20260101','claude-opus-5-20260101','fable','sonnet','default','claude-fable','claude-fable-x','claude-3-5-sonnet','claude-fable-5-2-preview','']

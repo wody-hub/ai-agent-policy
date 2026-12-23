@@ -16,10 +16,10 @@ def pick(x): return (x['alias'], x['effort'])
 
 class PaseoRoutingTests(unittest.TestCase):
     def test_config_version_and_changelog(self):
-        self.assertEqual(C['version'], '1.7.1')
-        self.assertEqual(C['changelog'][0]['version'], '1.7.1')
-        self.assertEqual(C['changelog'][1]['version'], '1.7.0')
-        self.assertEqual(C['changelog'][2]['version'], '1.6.0')
+        self.assertEqual(C['version'], '1.7.2')
+        self.assertEqual(C['changelog'][0]['version'], '1.7.2')
+        self.assertEqual(C['changelog'][1]['version'], '1.7.1')
+        self.assertEqual(C['changelog'][2]['version'], '1.7.0')
         self.assertEqual(C['verified_on'], '2026-11-25')
         self.assertIn('claude-fable-5-2', C['verification_scope']['verified'])
         self.assertIn('claude-haiku-5-5', C['verification_scope']['not_verified'])
@@ -40,7 +40,7 @@ class PaseoRoutingTests(unittest.TestCase):
         for role, profile in (('root_orchestrator','root-orchestrator'), ('project_coordinator','project-coordinator')):
             x=r(role=role)
             self.assertEqual(pick(x), ('sonnet','high')); self.assertEqual(x['paseo_profile'], profile)
-            self.assertEqual(x['paseo_create_agent']['provider'], 'claude/claude-sonnet-5-5')
+            self.assertEqual(x['paseo_create_agent']['provider'], 'claude/claude-sonnet-5-6')
             # No Codex candidate (no Paseo tools) and no other fallback.
             for avail in (['luna'], ['terra'], ['luna','terra']):
                 y=r(role=role, available=avail)

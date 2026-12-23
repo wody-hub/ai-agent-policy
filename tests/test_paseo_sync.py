@@ -97,7 +97,7 @@ class SyncPlanTests(unittest.TestCase):
         st=json.loads((e.state/'state.json').read_text())
         self.assertEqual(set(st['profiles']), {p['id'] for p in fixture()['daemon']['agentProfiles']})
         self.assertEqual(st['config_path'], str(os.path.abspath(e.cfg))); self.assertEqual(st['config_sha256'], sha(e.cfg.read_bytes()))
-        self.assertEqual(st['profiles']['l4-critical'], {'provider':'claude','model':'claude-opus-5-5','modeId':'auto','thinkingOptionId':'high'})
+        self.assertEqual(st['profiles']['l4-critical'], {'provider':'claude','model':'claude-opus-5-6','modeId':'auto','thinkingOptionId':'high'})
         self.assertEqual(stat.S_IMODE((e.state/'state.json').stat().st_mode), 0o600); self.assertEqual(stat.S_IMODE(e.state.stat().st_mode), 0o700)
         self.assertEqual(sorted(x.name for x in e.state.iterdir()), ['state.json'])     # no backup: nothing was written
 
@@ -193,9 +193,9 @@ class SyncApplyTests(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(e.state.stat().st_mode), 0o700)
         st=json.loads((e.state/'state.json').read_text())
         self.assertEqual(stat.S_IMODE((e.state/'state.json').stat().st_mode), 0o600)
-        self.assertEqual(st['profiles']['l4-critical'], {'provider':'claude','model':'claude-opus-5-5','modeId':'auto','thinkingOptionId':'high'})
+        self.assertEqual(st['profiles']['l4-critical'], {'provider':'claude','model':'claude-opus-5-6','modeId':'auto','thinkingOptionId':'high'})
         self.assertEqual(st['profiles']['lookup']['model'], 'gpt-6-luna')
-        self.assertEqual(st['profiles']['root-orchestrator']['model'], 'claude-sonnet-5-5')   # no-op rows are recorded as the adopted baseline
+        self.assertEqual(st['profiles']['root-orchestrator']['model'], 'claude-sonnet-5-6')   # no-op rows are recorded as the adopted baseline
         self.assertNotIn(b[0].read_text(), json.dumps(out))   # backup content is never printed
         # second run is a no-op and leaves the file alone
         snap=e.snap(); code, out=e.apply(); self.assertEqual((code, out['changes']), (0, 0)); self.assertEqual(e.snap(), snap)
@@ -306,7 +306,7 @@ class SyncRuleTests(unittest.TestCase):
         self.assertEqual(out['profiles']['l5-last-resort']['action'], 'refused:downgrade')
         self.assertEqual(out['profiles']['l4-critical']['action'], 'update')      # upgrade to the pinned id is fine
         new=e.loaded(); self.assertEqual((profile(new,'dev-l1-simple')['model'], profile(new,'l5-last-resort')['model'], profile(new,'l4-critical')['model']),
-                                         ('gpt-7-luna','claude-fable-5-2','claude-opus-5-5'))
+                                         ('gpt-7-luna','claude-fable-5-2','claude-opus-5-6'))
 
     def test_cross_family_codex_change_is_not_a_downgrade_but_same_family_is(self):
         for pid, current, want in (('dev-l1-simple','gpt-6.1-terra','gpt-6-luna'), ('review-claude-work','gpt-6.2-sol','gpt-6.1-terra')):

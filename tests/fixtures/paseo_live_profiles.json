@@ -2,7 +2,7 @@
  {
   "id": "root-orchestrator",
   "provider": "claude",
-  "model": "claude-sonnet-5-5",
+  "model": "claude-sonnet-5-6",
   "modeId": "auto",
   "thinkingOptionId": "high",
   "notes": "Approved 2026-11-25: orchestrators run on Claude (Codex has no Paseo tools). Coordinates only, never edits code. Policy default was Terra high."
@@ -10,7 +10,7 @@
  {
   "id": "project-coordinator",
   "provider": "claude",
-  "model": "claude-sonnet-5-5",
+  "model": "claude-sonnet-5-6",
   "modeId": "auto",
   "thinkingOptionId": "high",
   "notes": "Approved 2026-11-25: Claude Sonnet high (policy alternate). Do not lower effort. Creates Codex/Claude workers from these profiles; workers have no Paseo tools if Codex."
@@ -29,12 +29,12 @@
   "model": "gpt-6-luna",
   "modeId": "auto",
   "thinkingOptionId": "high",
-  "notes": "LEVEL 2: feature, api, frontend, bugfix, extension. Alternate: claude-sonnet-5-5 high."
+  "notes": "LEVEL 2: feature, api, frontend, bugfix, extension. Alternate: claude-sonnet-5-6 high."
  },
  {
   "id": "dev-l3-complex",
   "provider": "claude",
-  "model": "claude-sonnet-5-5",
+  "model": "claude-sonnet-5-6",
   "modeId": "auto",
   "thinkingOptionId": "high",
   "notes": "LEVEL 3: multi-module, state, performance, async, integration, refactor implementation, complex frontend. Alternate: gpt-6.1-terra high."
@@ -42,7 +42,7 @@
  {
   "id": "l4-critical",
   "provider": "claude",
-  "model": "claude-opus-5-5",
+  "model": "claude-opus-5-6",
   "modeId": "auto",
   "thinkingOptionId": "high",
   "notes": "LEVEL 4: architecture major, concurrency, codebase-wide, security, data integrity, or escalation after 2 failures. Premium: max 1 concurrent, reason required. Alternate: gpt-6.2-sol high."
@@ -58,7 +58,7 @@
  {
   "id": "review-codex-work",
   "provider": "claude",
-  "model": "claude-sonnet-5-5",
+  "model": "claude-sonnet-5-6",
   "modeId": "plan",
   "thinkingOptionId": "medium",
   "notes": "Independent read-only review of Codex-implemented work. Important reviews: thinking high."

@@ -118,7 +118,7 @@ class RoutingTests(unittest.TestCase):
         # fallback takes the effort that model has at the same level elsewhere; premium is never a fallback for ordinary work
         self.assertEqual(pick(r(host='orca', task_type='feature', available=['luna'])), ('luna','high'))
         self.assertEqual(r(host='claude', task_type='docs', available=['opus'])['action'], 'blocked_no_available_model')
-        self.assertEqual(r(host='orca', task_type='docs', available=['claude-sonnet-5-5'])['alias'], 'sonnet')
+        self.assertEqual(r(host='orca', task_type='docs', available=['claude-sonnet-5-6'])['alias'], 'sonnet')
         x=r(host='orca', task_type='docs', available=[])
         self.assertEqual((x['action'], x['alias'], x['model'], x['preserve_state']), ('blocked_no_available_model', None, None, True))
         self.assertEqual(x['orca_worker_args'], [])

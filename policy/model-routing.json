@@ -1,12 +1,13 @@
 {
   "schema": 1,
-  "version": "1.7.1",
+  "version": "1.7.2",
   "verified_on": "2026-11-25",
   "verification_scope": {
-    "verified": "The four Codex exact ids (gpt-6.2-sol, gpt-6.2-astra, gpt-6.1-terra, gpt-6-luna) ran via Paseo codex on the ChatGPT account, and the Claude aliases opus/haiku/fable resolved to claude-opus-5-5/claude-haiku-5-5/claude-fable-5-2 (2026-11-25).",
-    "not_verified": "Exact-id runs of claude-haiku-5-5, claude-sonnet-5-5 and claude-fable-5-1, and effort support on haiku 5-5."
+    "verified": "The four Codex exact ids (gpt-6.2-sol, gpt-6.2-astra, gpt-6.1-terra, gpt-6-luna) ran via Paseo codex on the ChatGPT account, and the Claude aliases opus/haiku/fable resolved to claude-opus-5-5/claude-haiku-5-5/claude-fable-5-2 (2026-11-25). Exact ids claude-opus-5-6 and claude-sonnet-5-6 ran at effort high via Claude Code (2026-12-23).",
+    "not_verified": "Exact-id runs of claude-haiku-5-5 and claude-fable-5-1, claude-opus-5-6 and claude-sonnet-5-6 as Paseo workers, and effort support on haiku 5-5."
   },
   "changelog": [
+    {"version": "1.7.2", "date": "2026-12-23", "change": "Pin opus to claude-opus-5-6 and sonnet to claude-sonnet-5-6: Paseo now lists the 5-5 ids as legacy and Task Radar preparation rejects legacy models. Routes, efforts, limits and other model ids are unchanged; Codex ids were not re-verified."},
     {"version": "1.7.1", "date": "2026-11-26", "change": "Rename shared task route table without changing choices; validate every host route table and preserve legacy config support."},
     {"version": "1.7.0", "date": "2026-11-25", "change": "Merges docs/paseo-policy-source 1.6.0 (P1-P4) with main 58037de (unlabelled 1.6.0). Applies P5: sol gpt-6.2-sol, astra gpt-6.2-astra (ran via Paseo codex, ChatGPT account, 2026-11-25); haiku claude-haiku-5-5 (Paseo alias resolution). Adds LEVEL 2 Terra lateral (also changes Orca/codex output), failed_family/failed_models/implementer_family, cross_family_review, premium_requires_reason, paseo_profiles gains managed metadata (replaces paseo_roles). Fable 5-2 observed, not adopted. Haiku efforts changed from [] to low..max (so expect [haiku, high] now validates although effort support is not verified); hosts.paseo.default_mode_id added. P6 not applied."},
     {"version": "1.6.0", "date": "2026-11-25", "change": "Add host paseo (P1), Paseo-host Sonnet high orchestrator/coordinator roles with no fallback and an orchestrator_tools restriction (P2), paseo_profiles name map (P3) and review_mode (P4). Orca, claude and codex host values, orca_task_routes and limits are unchanged. P5 (Codex fallback IDs) and P6 (profile plan_mode in the user Paseo config) are not applied; verified_on is not refreshed because model access was not re-verified."},
@@ -16,9 +17,9 @@
   "models": {
     "luna":   {"tool": "codex",  "agent": "codex",  "id": "gpt-6-luna",                "codex_family": "luna", "tier": "economy", "efforts": ["low", "medium", "high", "xhigh", "max"], "enabled": true},
     "terra":  {"tool": "codex", "agent": "codex", "id": "gpt-6.1-terra", "codex_family": "terra", "tier": "standard", "efforts": ["low", "medium", "high", "xhigh", "max"], "enabled": true},
-    "sonnet": {"tool": "claude", "agent": "claude", "id": "claude-sonnet-5-5",         "tier": "standard", "efforts": ["low", "medium", "high", "xhigh", "max"], "enabled": true},
+    "sonnet": {"tool": "claude", "agent": "claude", "id": "claude-sonnet-5-6",         "tier": "standard", "efforts": ["low", "medium", "high", "xhigh", "max"], "enabled": true},
     "haiku":  {"tool": "claude", "agent": "claude", "id": "claude-haiku-5-5",           "tier": "economy", "efforts": ["low", "medium", "high", "xhigh", "max"], "enabled": true, "lookup_only": true},
-    "opus":   {"tool": "claude", "agent": "claude", "id": "claude-opus-5-5",           "tier": "premium", "efforts": ["low", "medium", "high", "xhigh", "max"], "enabled": true},
+    "opus":   {"tool": "claude", "agent": "claude", "id": "claude-opus-5-6",           "tier": "premium", "efforts": ["low", "medium", "high", "xhigh", "max"], "enabled": true},
     "sol":    {"tool": "codex",  "agent": "codex",  "id": "gpt-6.2-sol",               "codex_family": "sol", "tier": "premium", "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"], "enabled": true},
     "astra":  {"tool": "codex",  "agent": "codex",  "id": "gpt-6.2-astra",               "codex_family": "astra", "tier": "exceptional", "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"], "enabled": true},
     "fable":  {"tool": "claude", "agent": "claude", "id": "claude-fable-5-1",          "tier": "exceptional", "efforts": ["low", "medium", "high", "xhigh", "max"], "enabled": true, "access_verified_on": "2026-11-06",
@@ -115,7 +116,7 @@
     "root-orchestrator": {"role": "root_orchestrator", "description": "Approved 2026-11-25: orchestrators run on Claude (Codex has no Paseo tools). Coordinates only, never edits code. Policy default was Terra high."},
     "project-coordinator": {"role": "project_coordinator", "description": "Approved 2026-11-25: Claude Sonnet high (policy alternate). Do not lower effort. Creates Codex/Claude workers from these profiles; workers have no Paseo tools if Codex."},
     "dev-l1-simple": {"level": 1, "description": "LEVEL 1: rename, simple edit, docs, tests, boilerplate, pattern repeat, task coordination."},
-    "dev-l2-general": {"level": 2, "description": "LEVEL 2: feature, api, frontend, bugfix, extension. Alternate: claude-sonnet-5-5 high."},
+    "dev-l2-general": {"level": 2, "description": "LEVEL 2: feature, api, frontend, bugfix, extension. Alternate: claude-sonnet-5-6 high."},
     "dev-l3-complex": {"level": 3, "description": "LEVEL 3: multi-module, state, performance, async, integration, refactor implementation, complex frontend. Alternate: gpt-6.1-terra high."},
     "l4-critical": {"level": 4, "description": "LEVEL 4: architecture major, concurrency, codebase-wide, security, data integrity, or escalation after 2 failures. Premium: max 1 concurrent, reason required. Alternate: gpt-6.2-sol high."},
     "l5-last-resort": {"level": 5, "description": "ONLY after LEVEL 4 failed twice on the same root problem. Never a starting level. Alternate: gpt-6.2-astra high."},
