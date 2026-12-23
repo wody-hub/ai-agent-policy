@@ -12,6 +12,11 @@ EFFORT_ORDER=(None, 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 
 
 def _candidate_key(model_id, effort): return (model_id, effort or UNSTATED)
 
+def comparable(row, evaluation):
+    """An agent-level score counts only when the model ran in the agent it would actually be used with."""
+    if row.get('metric') not in evaluation.get('agent_level_metrics', ()): return True
+    return any(row['model_id'].startswith(prefix) and str(row.get('harness')) in agents for prefix, agents in evaluation.get('native_agents', {}).items())
+
 def blended_prices(research, weights):
     """USD per million tokens at a stated input:output mix, only for models with both prices."""
     total=weights['input']+weights['output']
@@ -27,7 +32,7 @@ def scores(research, evaluation):
     for name, spec in evaluation['metrics'].items():
         groups={}
         for b in research.get('benchmarks', ()):
-            if b.get('metric') in spec['ids'] and b['value']>0:
+            if b.get('metric') in spec['ids'] and b['value']>0 and comparable(b, evaluation):
                 key=(b['metric'], str(b.get('version')), 'any' if b['metric'] in agent_level else str(b.get('harness')))
                 groups.setdefault(key, {})[_candidate_key(b['model_id'], b.get('effort'))]=(b['value'], b.get('confidence', 'low'))
         found={}

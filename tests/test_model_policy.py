@@ -163,6 +163,19 @@ class ResearchTests(Base):
         leaked=fixture_research(gaps=[{'item':'k', 'reason':'sk-'+'a'*30, 'action':'-'}])
         self.assertIn('credential', ' '.join(research.validate(leaked)))
 
+    def test_identities_and_credentials_in_research_are_refused(self):
+        for bad in ('https://user:pw@example.com/x', 'https://example.com/x?access_token=abc', 'ask person@example.com', 'see /Users/someone/notes'):
+            with self.subTest(bad):
+                self.assertTrue(research.validate(fixture_research(gaps=[{'item':'x', 'reason':bad, 'action':'-'}])))
+
+    def test_agent_level_scores_count_only_in_the_native_agent(self):
+        evaluation=skill_json('evaluation.json')
+        rows=[dict(bench('claude-sonnet-5-6', 'artificial_analysis_coding_agent', 50), harness='Claude Code'),
+              dict(bench('gpt-6-luna', 'artificial_analysis_coding_agent', 40), harness='Codex'),
+              dict(bench('gpt-6.1-terra', 'artificial_analysis_coding_agent', 99), harness='Claude Code')]
+        table=compare.scores(fixture_research(benchmarks=rows), evaluation)
+        self.assertEqual(set(table['coding']), {('claude-sonnet-5-6', 'high'), ('gpt-6-luna', 'high')})
+
     def test_incremental_merge_keeps_old_rows_and_reports_changes(self):
         old=fixture_research(collected_at='2026-01-01')
         new=fixture_research(pricing=[{'model_id':'gpt-6-luna', 'input':0.2, 'output':0.5, 'sources':['s1']}],

@@ -2,7 +2,7 @@
 
 Empty cells are shown as 미공개 or 자료 부족. Nothing is filled in by guessing."""
 from ..catalogs import model_family
-from .compare import blended_prices
+from .compare import blended_prices, comparable
 from .research import empty
 
 NONE='미공개'
@@ -70,7 +70,8 @@ COLUMNS=(('종합 지능', ('artificial_analysis_intelligence',)), ('터미널 �
          ('코드 개발', ('artificial_analysis_coding_agent', 'artificial_analysis_coding', 'swe_bench_pro', 'swe_bench_verified', 'frontiercode')),
          ('업무 자동화', ('automation_bench_aa', 'automation_bench', 'tool_use')))
 
-def _ranking(research):
+def _ranking(research, evaluation):
+    research=dict(research, benchmarks=[b for b in research['benchmarks'] if comparable(b, evaluation)])
     columns=[(name,)+_column(research, ids) for name, ids in COLUMNS]
     _, costs=_column(research, ('cost_per_task',))
     keys=sorted({k for _, _, values in columns for k in values}, key=lambda k: (-(columns[0][2].get(k) or 0), -(columns[2][2].get(k) or 0), str(k)))
@@ -241,7 +242,7 @@ def render(*, config, evaluation, comparison, research, discovery=None, ops=(), 
             generated_at or '-', (research.get('collected_at') or '조사 자료 없음'), config['version'], comparison['host'], states),
         '## 1. 설치 환경과 가용 모델', _environment(discovery),
         '## 2. 요금표', _pricing(research, evaluation),
-        '## 3. 종합 성능 순위', _ranking(research),
+        '## 3. 종합 성능 순위', _ranking(research, evaluation),
         '## 4. 추론 강도별 성능', _by_effort(research),
         '## 5. 실무 신뢰성', _reliability(research),
         '## 6. 업무별 추천', _recommendations(comparison),

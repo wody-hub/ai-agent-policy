@@ -138,17 +138,17 @@ class InstallTests(Base):
         newer={k:v+b'\n# v2' for k, v in self.source.items()}
         newer['references/added.md']=b'new'
         calls=[]
-        def failing(path, data, mode=0o644):
+        def failing(path, data, mode=0o644, **kw):
             calls.append(path)
             if len(calls)==7: raise OSError('disk full')
-            skills._write(path, data, mode)
+            skills._write(path, data, mode, **kw)
         with self.assertRaises(OSError): self.run_it(source=newer, writer=failing)
         self.assertEqual((snapshot(self.home/'.claude'), snapshot(self.home/'.agents'), snapshot(self.home/'.config')), before)
 
     def test_failed_first_install_leaves_no_folder(self):
-        def failing(path, data, mode=0o644):
+        def failing(path, data, mode=0o644, **kw):
             if path.name=='SKILL.md': raise OSError('no space')
-            skills._write(path, data, mode)
+            skills._write(path, data, mode, **kw)
         with self.assertRaises(OSError): self.run_it(writer=failing)
         self.assertFalse(self.claude.exists()); self.assertFalse(self.shared.exists())
         self.assertFalse(skills.manifest_file(self.home).exists())
@@ -165,6 +165,32 @@ class InstallTests(Base):
         self.assertEqual([k['file'] for k in result['kept']], ['config/tasks.json'])
         self.assertFalse(skills.manifest_file(self.home).exists())
         self.assertTrue((self.home/'.claude').is_dir())
+
+    def test_record_pointing_outside_the_skill_folder_is_rejected(self):
+        self.run_it()
+        victim=self.home/'precious.txt'; victim.write_text('keep')
+        record=json.loads(skills.manifest_file(self.home).read_text())
+        for bad in (str(victim), '../../../precious.txt', 'a/../../x'):
+            record['targets']['claude']['files']={bad:skills.sha(b'keep')}
+            skills.manifest_file(self.home).write_text(json.dumps(record))
+            with self.assertRaises(PolicyError): self.plan('remove')
+        record['targets']={'../elsewhere':{'path':str(self.home), 'files':{}}}
+        skills.manifest_file(self.home).write_text(json.dumps(record))
+        with self.assertRaises(PolicyError): self.plan('remove')
+        self.assertEqual(victim.read_text(), 'keep')
+
+    def test_edit_during_the_copy_is_kept_and_not_undone(self):
+        self.run_it()
+        newer={k:v+b'\n# v2' for k, v in self.source.items()}
+        edited=[]
+        def writer(path, data, mode=0o644, **kw):
+            if path.name=='SKILL.md' and not edited:
+                edited.append(path); path.write_text('user edit')
+            skills._write(path, data, mode, **kw)
+        with self.assertRaises(PolicyError): self.run_it(source=newer, writer=writer)
+        self.assertEqual(edited[0].read_text(), 'user edit')
+        others=[p for p in snapshot(self.claude) if p!='SKILL.md']
+        self.assertTrue(all((self.claude/p).read_bytes()==self.source[p] for p in others))
 
     def test_damaged_record_stops(self):
         self.run_it()

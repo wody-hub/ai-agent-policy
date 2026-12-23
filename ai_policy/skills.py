@@ -79,10 +79,21 @@ def load_manifest(home=None):
         if manifest_file(home).exists(): raise PolicyError('installation_record_damaged: %s'%manifest_file(home))
         return {'schema':1, 'skill':SKILL, 'targets':{}}
     if data.get('schema')!=1 or data.get('skill')!=SKILL or not isinstance(data.get('targets'), dict): raise PolicyError('installation_record_damaged')
+    # The record decides what may be deleted, so it can only name our two targets and paths inside them.
+    for target, record in data['targets'].items():
+        files=record.get('files') if isinstance(record, dict) else None
+        if target not in ('claude', 'shared') or not isinstance(files, dict) or not isinstance(record.get('path'), str) or not all(map(_inside, files)):
+            raise PolicyError('installation_record_damaged')
     return data
+
+def _inside(rel):
+    """A plain relative path that cannot leave the skill folder."""
+    return isinstance(rel, str) and rel!='' and '\\' not in rel and '\0' not in rel and not rel.startswith('/') \
+        and all(part not in ('', '.', '..') for part in rel.split('/'))
 
 def _current(root, rel):
     """sha of an installed file, None when absent. Symlinks and non-files are never written through."""
+    if not _inside(rel): raise PolicyError('path_outside_skill_folder: %s'%rel)
     path=root/rel
     for p in [path]+[q for q in path.parents if root in q.parents or q==root]:
         if p.is_symlink(): raise PolicyError('symlink_in_skill_folder: %s'%p)
@@ -126,12 +137,16 @@ def plan(command, targets, home=None, source=None, repo=None, overwrite=False):
     result['plan_sha256']=sha(json.dumps([command, actions, result['targets'], result['policy_repo']], sort_keys=True).encode())
     return result, files, manifest
 
-def _write(path, data, mode=0o644):
+def _sha_of(path): return sha(path.read_bytes()) if path.is_file() and not path.is_symlink() else None
+
+def _write(path, data, mode=0o644, expected=...):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp=path.parent/('.%s.%s.tmp'%(path.name, secrets.token_hex(6)))
     fd=os.open(tmp, os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW, mode)
     try:
         with os.fdopen(fd, 'wb') as f: f.write(data); f.flush(); os.fsync(f.fileno())
+        # Checked last, right before the swap, so an edit made while we were writing is not lost.
+        if expected is not ... and _sha_of(path)!=expected: raise PolicyError('file_changed_during_install: %s'%path)
         os.replace(tmp, path); tmp=None
     finally:
         if tmp is not None:
@@ -160,24 +175,30 @@ def execute(command, targets, plan_sha256, home=None, source=None, repo=None, ov
             if _current(root, a['file'])!=a['current']: raise PolicyError('file_changed_during_install: %s'%path)
             previous=path.read_bytes() if a['current'] else None
             if previous is not None: _write(backup_root/a['target']/a['file'], previous, 0o600)
-            done.append((path, previous))
-            if a['action']=='delete': path.unlink()
-            else: writer(path, files[a['file']])
+            if a['action']=='delete':
+                done.append((path, previous, None))
+                if _sha_of(path)!=a['current']: raise PolicyError('file_changed_during_install: %s'%path)
+                path.unlink()
+            else:
+                done.append((path, previous, a['new']))
+                writer(path, files[a['file']], expected=a['current'])
         for target in targets:
             if command=='remove': manifest['targets'].pop(target, None)
             else: manifest['targets'][target]={'path':str(skill_root(target, home)), 'files':{k:sha(v) for k, v in files.items()}}
         if command!='remove':
             manifest.update(version=result['version'], policy_repo=result['policy_repo'],
                             installed_at=datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'))
-        if manifest['targets']: writer(manifest_file(home), (json.dumps(manifest, indent=2, sort_keys=True)+'\n').encode())
+        if manifest['targets']: writer(manifest_file(home), (json.dumps(manifest, indent=2, sort_keys=True)+'\n').encode(), expected=None if record_before is None else sha(record_before))
         elif manifest_file(home).exists(): manifest_file(home).unlink()
     except BaseException:
-        for path, previous in reversed(done):
+        for path, previous, written in reversed(done):
             try:
+                # Undo only what is still exactly as we left it; anything edited since stays.
+                if _sha_of(path)!=written: continue
                 if previous is None:
                     if path.exists(): path.unlink()
                 else: _write(path, previous)
-            except OSError: pass
+            except (OSError, PolicyError): pass
         if record_before is not None:
             try: _write(manifest_file(home), record_before)
             except OSError: pass

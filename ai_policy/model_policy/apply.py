@@ -265,13 +265,15 @@ def build_plan(repo, proposal, discovery=None, today=None):
     plan['plan_sha256']=sha(json.dumps([plan['base_sha256'], plan['after_sha256']]).encode())
     return plan, raw, after.encode('utf-8')
 
-def _replace(path, data):
+def _replace(path, data, expected=None):
     mode=os.stat(path).st_mode & 0o777
     tmp=path.parent/('.%s.%s.tmp'%(path.name, secrets.token_hex(6)))
     fd=os.open(tmp, os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW, mode)
     try:
         with os.fdopen(fd, 'wb') as f:
             os.fchmod(f.fileno(), mode); f.write(data); f.flush(); os.fsync(f.fileno())
+        # Checked last, right before the swap. An editor writing in that instant cannot be locked out, so the window is kept minimal.
+        if expected is not None and sha(path.read_bytes())!=expected: raise PolicyError('policy_changed_concurrently')
         os.replace(tmp, path); tmp=None
     finally:
         if tmp is not None:
@@ -290,7 +292,7 @@ class _Lock:
 def _write_checked(path, expected_sha, data, restore):
     """Replace only if the file still has the expected content, then prove it loads; otherwise put the old bytes back."""
     if sha(path.read_bytes())!=expected_sha: raise PolicyError('policy_changed_concurrently')
-    _replace(path, data)
+    _replace(path, data, expected_sha)
     try:
         if path.read_bytes()!=data: raise PolicyError('write_verification_failed')
         problems=route_check(load_config(path))

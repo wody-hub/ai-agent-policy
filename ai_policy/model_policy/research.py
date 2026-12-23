@@ -19,6 +19,9 @@ KEYS={'sources':('id',), 'models':('provider', 'model_id'), 'pricing':('model_id
       'benchmarks':('metric', 'model_id', 'effort', 'version', 'harness'), 'reliability':('model_id', 'effort', 'dimension'),
       'changes':('provider', 'model_id', 'change', 'date'), 'gaps':('item',)}
 URL=re.compile(r'https?://[^\s]+')
+EMAIL=re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}')
+HOME_PATH=re.compile(r'(/Users/|/home/|[A-Za-z]:\\Users\\)[^/\\\s]+')
+URL_CREDENTIAL=re.compile(r'https?://[^/\s]*@|[?&](token|access_token|api_key|apikey|key|secret|sig|signature|auth|password|session)=', re.I)
 SECRET=re.compile(r'(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[abp]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{30,}|Bearer\s+[A-Za-z0-9._-]{20,})')
 
 def _number(v): return isinstance(v, (int, float)) and not isinstance(v, bool)
@@ -50,7 +53,9 @@ def validate(data):
     if errors: return errors
     extra=set(data)-set(SECTIONS)-{'schema', 'collected_at'}
     if extra: errors.append('unknown sections: %s'%', '.join(sorted(map(str, extra))))
-    if any(SECRET.search(s) for s in _strings(data)): errors.append('a value looks like a credential')
+    text=list(_strings(data))
+    if any(SECRET.search(s) or URL_CREDENTIAL.search(s) for s in text): errors.append('a value looks like a credential')
+    if any(EMAIL.search(s) or HOME_PATH.search(s) for s in text): errors.append('a value contains an e-mail address or a local path')
     kinds={}
     for i, s in enumerate(data.get('sources', [])):
         where='sources[%d]'%i
