@@ -171,10 +171,14 @@ def _lifecycle(comparison, research, scan_changes):
     vendor={m['model_id']:m.get('provider') for m in research['models']}
     kinds={'new':'신규', 'deprecated':'사용 중단 예정', 'retired':'종료', 'price_changed':'요금 변경', 'changed':'변경'}
     rows=[]
+    families={(tool, model_family(tool, s['id'])) for s in comparison['states'].values() for tool in ('claude', 'codex') if model_family(tool, s['id'])}
     for c in research['changes']:
         mid=c.get('model_id')
         usable='이 PC에서 확인됨' if mid in local else '확인 안 됨'
         action={'new':'시범 운영(EXPERIMENTAL) 후 승인받아 반영', 'deprecated':'대체 모델 검토', 'retired':'정책에서 제거 검토'}.get(c.get('change'), '보고서 확인')
+        # Versions of a family the policy already uses are resolved by the router; only other models wait for approval.
+        if c.get('change')=='new' and mid and any(model_family(t, mid) and (t, model_family(t, mid)) in families for t in ('claude', 'codex')):
+            action='같은 계열: 이 PC 목록에 있으면 라우터가 자동 해석 (막으려면 버전 고정)'
         rows.append([c.get('provider') or vendor.get(mid), mid, '%s %s'%(kinds.get(c.get('change'), c.get('change')), c.get('date') or ''), usable, action])
     for line in scan_changes or ():
         kind, _, rest=line.partition(':')

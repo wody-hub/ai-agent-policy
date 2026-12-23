@@ -202,6 +202,16 @@ class CompareTests(Base):
                                claude_catalog={}, model_catalog={}, snapshot=None)
         return config, result, compare.proposals(config, result)
 
+    def test_new_version_of_a_policy_family_is_not_called_a_pilot(self):
+        _, found=self.scan()
+        data=fixture_research(changes=[{'provider':'anthropic', 'model_id':m, 'change':'new', 'date':TODAY, 'sources':['s1']}
+                                       for m in ('claude-sonnet-9', 'gemini-9-nova')])
+        config, result, _=self.run_compare(data, discovery=found)
+        text=report.render(config=config, evaluation=skill_json('evaluation.json'), comparison=result, research=data)
+        rows={l.split('|')[2].strip():l for l in text.splitlines() if l.startswith('| anthropic | ')}
+        self.assertIn('자동 해석', rows['claude-sonnet-9']); self.assertIn('EXPERIMENTAL', rows['gemini-9-nova'])
+        self.assertIn('시범 운영 대상: gemini-9-nova', text)
+
     def test_every_task_maps_to_the_policy(self):
         config=load_config(self.policy)
         for spec in skill_json('tasks.json')['tasks']:
