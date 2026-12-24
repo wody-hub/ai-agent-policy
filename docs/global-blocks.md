@@ -8,7 +8,7 @@ Claude Code `~/.claude/CLAUDE.md`와 Codex `~/.codex/AGENTS.md`의 전역 지침
 | --- | --- | --- | --- | --- |
 | core | `ai-agent-policy:core-claude` / `ai-agent-policy:core-codex` | 2.0.0 | 호스트 중립 모델 라우팅(호스트별 `core.claude.md`, `core.codex.md`) | 예 |
 | orca | `ai-agent-policy:orca-policy` | 1.4.1 (동결) | Orca 방식, 병행기·보관 (두 호스트 공통 `orca.md`) | 아니오 (`--with-orca`) |
-| paseo | `ai-agent-policy:paseo-policy` | 0.2.1 | Paseo 방식, 짧은 게이트·역할·Human Gate (두 호스트 공통 `paseo.md`) | 예 |
+| paseo | `ai-agent-policy:paseo-policy` | 0.2.2 | Paseo 방식, 짧은 게이트·역할·Human Gate (두 호스트 공통 `paseo.md`) | 예 |
 
 **기본 설치는 core + paseo**다(`blocks.json`의 `hosts.<host>.default_blocks`). 항상 로드되는 텍스트(토큰 비용)를 줄이기 위해 Orca 블록은 저장소 원본으로만 두고 기본으로 반영하지 않는다. 진행 중인 Orca Run은 프로젝트 수준 Orca 정책과 `docs/orca-worker-lifecycle.md`를 따른다. 필요하면 `--with-orca`로 core, orca, paseo 세 블록을 모두 관리한다.
 
@@ -66,6 +66,10 @@ legacy 블록의 sha256이 `blocks.json`의 `known_sha256`에 없으면(손으�
 ## 2026-11-26 적용 범위 보정
 
 코어 1.5.1과 Paseo 0.2.0은 전역 정책을 프로젝트별로 재설치해야 한다는 기존 조건을 제거한다. Root는 사용자의 명시적 Paseo 업무 요청과 세션을, Worker는 부모 배정과 라벨을 근거로 확인한다. 프로젝트별 지침은 필요한 경우 별도로 전달하며, 기존 Orca 설치 조건은 유지한다. 기존 1.5.0/0.1.1-draft 블록의 해시는 갱신을 위해 계속 보존한다.
+
+## 2026-12-24 Paseo 라우터 우선
+
+Paseo 0.2.2는 Paseo에서 동작하는 에이전트가 Claude·Codex와 관계없이 `ai_policy.routing --host paseo` 결과를 코어의 호스트별 모델 표보다 우선하도록 명시한다. 코어 표에는 자기 호스트의 모델만 있어서, 그 표만 따르면 하위 에이전트가 부모와 같은 계열로 쏠린다. Paseo 밖에서는 코어 표를 그대로 쓴다.
 
 ## Task Radar 공통 정책
 

@@ -70,7 +70,7 @@ def test_render_is_deterministic_with_exact_envelope(host, orca):
     assert a.endswith('-->\n') and not a.endswith('\n\n')
     assert '\r' not in a
     assert re.findall(r'^<!-- ai-agent-policy:(\S+) ', a, re.M)==['core-%s:start'%host, 'core-%s:end'%host]+(['orca-policy:start', 'orca-policy:end'] if orca else [])+['paseo-policy:start', 'paseo-policy:end']
-    assert (c['core']['version'], c['orca']['version'], c['paseo']['version'])==('2.0.0', '1.4.1', '0.2.1')
+    assert (c['core']['version'], c['orca']['version'], c['paseo']['version'])==('2.0.0', '1.4.1', '0.2.2')
 
 def test_default_set_is_core_plus_paseo_and_orca_is_opt_in(capsys):
     c=cfg()
@@ -125,6 +125,7 @@ def test_orca_and_paseo_sources_are_separated():
     assert '일반 Paseo 오케스트레이터는 Claude만 맡고 Codex는 Worker로 쓴다' in bullets[0]
     assert 'Task Radar 세션 역할은 Claude·Codex 모두 사용자 지시로 맡을 수 있다' in bullets[0]
     assert all(x in bullets[1] for x in ('턴 종료 신호', 'archive_agent', 'Human Gate'))
+    assert '`ai_policy.routing --host paseo`' in bullets[2] and '호스트별 모델 표보다 우선한다' in bullets[2]
     for ref in ('paseo-agent-lifecycle.md', 'paseo-model-routing.md', 'policy/paseo-common.md'): assert ref in bullets[2]
     # profile mechanics live in docs/paseo-model-routing.md, not in the always-loaded block
     assert 'paseo_profiles' not in paseo and 'daemon reload' not in paseo and 'paseo_create_agent' not in paseo

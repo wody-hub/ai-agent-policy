@@ -58,19 +58,21 @@
     }
   },
   "paseo": {
-    "version": "0.2.1",
+    "version": "0.2.2",
     "marker": "ai-agent-policy:paseo-policy",
     "source": "paseo.md",
     "known_sha256": {
       "claude": [
         "518d45375ebdd7e5c259d382e0990c6cf56e7e16d10f8a99fea67a850fbd3955",
         "b5e08fc019d10ece5cbd74fc7ca044b3599ca24bd2215e90b99292d037fc73eb",
-        "d7aadebcd1ee2daf7ffa4eead46e0290bcf60eafcbc9b0bac5e07faa38771bd2"
+        "d7aadebcd1ee2daf7ffa4eead46e0290bcf60eafcbc9b0bac5e07faa38771bd2",
+        "4fec3a0a70ff7450958d514fa5cf7a68156d407236cb76c8f86594fe8c9956f9"
       ],
       "codex": [
         "518d45375ebdd7e5c259d382e0990c6cf56e7e16d10f8a99fea67a850fbd3955",
         "b5e08fc019d10ece5cbd74fc7ca044b3599ca24bd2215e90b99292d037fc73eb",
-        "d7aadebcd1ee2daf7ffa4eead46e0290bcf60eafcbc9b0bac5e07faa38771bd2"
+        "d7aadebcd1ee2daf7ffa4eead46e0290bcf60eafcbc9b0bac5e07faa38771bd2",
+        "4fec3a0a70ff7450958d514fa5cf7a68156d407236cb76c8f86594fe8c9956f9"
       ]
     }
   },
